@@ -145,7 +145,7 @@ CI 对 PR 和推送到 `main`／`feat/**` 的提交在 Ubuntu、Windows 构建�
 1. 下载 **GitHub Release 附件中的扩展 ZIP**，不使用源码压缩包、本地重新打包目录或 CRX。
 2. 检查 ZIP 内 `manifest.json` 的版本与发布一致，并核对权限变化。
 3. 用正确发布者账号登录 Developer Dashboard，打开已有 Browser Bridge 项目，在软件包管理中上传新 ZIP。
-4. 补全后台要求的权限／隐私声明：`tabGroups` 用于原生分组管理，`offscreen` 用于本地视频编码；与 [PRIVACY.md](../PRIVACY.md) 保持一致。
+4. 补全后台要求的权限／隐私声明：`tabGroups` 用于原生分组管理，`offscreen` 用于本地视频编码，`downloads` 用于用户请求的原生下载管理；与 [PRIVACY.md](../PRIVACY.md) 保持一致。
 5. 提交审核并确认后台状态。已提交、审核通过和商店公开可用是不同状态。
 
 Chrome 可能拒绝扩展调试器控制商店／后台，报错 `The extensions gallery cannot be scripted`。此时通过正常浏览器 UI 手动上传，不降低浏览器安全保护来绕过限制。

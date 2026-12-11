@@ -58,8 +58,14 @@ function matchPattern(pattern, url) {
 
 async function checkWhitelist(action, params) {
   if (!whitelistEnabled) return;
+  if (action === 'downloads.start') {
+    if (!whitelist.some(pattern => matchPattern(pattern, params.url))) throw new Error('Download blocked by whitelist');
+    return;
+  }
   let tabIds;
-  if (action === 'tabs.group' || action === 'tabs.ungroup') {
+  if (action === 'windows.update' || action === 'windows.close') {
+    tabIds = (await chrome.tabs.query({ windowId: params.windowId })).map(tab => tab.id);
+  } else if (action === 'tabs.group' || action === 'tabs.ungroup') {
     tabIds = Array.isArray(params.tabIds) ? params.tabIds : [params.tabIds];
     if (action === 'tabs.group' && params.groupId != null) {
       tabIds = [...tabIds, ...(await chrome.tabs.query({ groupId: params.groupId })).map(tab => tab.id)];
@@ -354,8 +360,10 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
   if (tabId == null || !attached.has(tabId)) return;
 
   const lease = debuggerLeases.get(tabId);
-  if (!source.sessionId && method === 'Page.screencastFrame' && lease?.capture) {
-    lease.frame = { sequence: ++lease.sequence, data: params.data, metadata: params.metadata };
+  if (!source.sessionId && method === 'Page.screencastFrame' && lease) {
+    if (lease.capture && (!lease.viewport || Math.round(params.metadata.deviceWidth) === lease.viewport.width)) {
+      lease.frame = { sequence: ++lease.sequence, data: params.data, metadata: params.metadata, viewportRevision: lease.viewport?.revision };
+    }
     void cdpSend(tabId, 'Page.screencastFrameAck', { sessionId: params.sessionId }).catch(() => {});
     return;
   }
@@ -648,6 +656,7 @@ async function releaseDebuggerLease(tabId) {
       videoMessage({ operation: 'close', id: lease.id }),
       cdpSend(tabId, 'Page.stopScreencast'),
     ]);
+    if (lease.viewport) await cdpSend(tabId, 'Emulation.clearDeviceMetricsOverride').catch(() => {});
     debuggerLeases.delete(tabId);
   })();
   await lease.releasing;
@@ -686,6 +695,32 @@ async function dispatchAction(action, params) {
   await checkWhitelist(action, params);
 
   switch (action) {
+    case 'windows.list':
+      return await chrome.windows.getAll({ populate: true, windowTypes: ['normal'] });
+    case 'windows.get':
+      return await chrome.windows.get(params.windowId, { populate: true });
+    case 'windows.create':
+      return await chrome.windows.create({ ...params.properties, url: params.url || 'about:blank', focused: params.properties?.focused === true });
+    case 'windows.update':
+      return await chrome.windows.update(params.windowId, params.properties);
+    case 'windows.close':
+      await chrome.windows.remove(params.windowId);
+      return { ok: true };
+    case 'downloads.list':
+      return await chrome.downloads.search({ ...(params.id != null ? { id: params.id } : {}), limit: 100, orderBy: ['-startTime'] });
+    case 'downloads.start': {
+      const url = new URL(params.url);
+      if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Download URL must use HTTP(S)');
+      const id = await chrome.downloads.download({ url: url.href, ...(params.filename ? { filename: params.filename } : {}), saveAs: false });
+      return { id };
+    }
+    case 'downloads.cancel':
+    case 'downloads.pause':
+    case 'downloads.resume': {
+      if (!Number.isSafeInteger(params.id) || params.id < 0) throw new Error('Invalid download ID');
+      await chrome.downloads[action.slice(10)](params.id);
+      return { ok: true };
+    }
     case 'ping':
       return { status: 'ok', version: chrome.runtime.getManifest().version, enabled, whitelistEnabled };
 
@@ -921,33 +956,56 @@ async function dispatchAction(action, params) {
         await videoMessage({ operation: 'close', id: lease.id });
         return { stopped: true };
       }
-      if (params.start) {
+      if (params.start || params.resize) {
+        if (params.viewport !== undefined) {
+          const viewport = params.viewport;
+          if (viewport && (![viewport.width, viewport.height].every(v => Number.isInteger(v) && v > 0 && v <= 8192)
+            || !Number.isFinite(viewport.deviceScaleFactor) || viewport.deviceScaleFactor < 0.1 || viewport.deviceScaleFactor > 2
+            || viewport.width * viewport.deviceScaleFactor > 8192 || viewport.height * viewport.deviceScaleFactor > 8192
+            || viewport.width * viewport.height * viewport.deviceScaleFactor ** 2 > 33554433
+            || !Number.isSafeInteger(viewport.revision) || viewport.revision < 0)) throw new Error('Invalid viewer viewport');
+          if (lease.capture) {
+            lease.capture = false;
+            await cdpSend(tid, 'Page.stopScreencast');
+          }
+          lease.frame = null;
+          lease.encodedWidth = undefined;
+          if (viewport) {
+            lease.viewport = viewport;
+            await cdpSend(tid, 'Emulation.setDeviceMetricsOverride', { width: viewport.width, height: viewport.height, deviceScaleFactor: viewport.deviceScaleFactor, mobile: false });
+          } else if (lease.viewport) {
+            await cdpSend(tid, 'Emulation.clearDeviceMetricsOverride');
+            lease.viewport = null;
+          }
+        }
         if (!lease.capture) {
           await ensureAttached(tid);
           await cdpSend(tid, 'Page.enable');
           await ensureVideo();
           lease.capture = true;
           lease.sequence = 0;
-          await cdpSend(tid, 'Page.startScreencast', { format: 'png', maxWidth: 1920, maxHeight: 1080, everyNthFrame: 1 });
-          if (!lease.frame) {
+          const bounds = lease.viewport ? { maxWidth: Math.ceil(lease.viewport.width * lease.viewport.deviceScaleFactor), maxHeight: Math.ceil(lease.viewport.height * lease.viewport.deviceScaleFactor) } : { maxWidth: 1920, maxHeight: 1080 };
+          await cdpSend(tid, 'Page.startScreencast', { format: 'png', ...bounds, everyNthFrame: 1 });
+          if (!lease.frame || params.resize || params.viewport) {
             const { cssVisualViewport } = await cdpSend(tid, 'Page.getLayoutMetrics');
             const { data } = await cdpSend(tid, 'Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
-            if (!lease.frame) lease.frame = { sequence: ++lease.sequence, data, metadata: { deviceWidth: cssVisualViewport.clientWidth } };
+            lease.frame = { sequence: ++lease.sequence, data, metadata: { deviceWidth: cssVisualViewport.clientWidth }, viewportRevision: lease.viewport?.revision };
           }
         }
       }
       if (!attached.has(tid)) throw new Error('Shared tab debugger disconnected');
-      if (params.start) return { video: true };
+      if (params.start || params.resize) return { video: true, adaptive: true };
       if (params.idle) return { frame: null };
       const frame = lease.frame;
       if (!frame || (frame.sequence === params.since && !params.keyFrame)) return { frame: null };
       try {
         const video = await videoMessage({ operation: 'encode', id: lease.id, data: frame.data,
-          keyFrame: !!params.keyFrame || lease.encodedWidth !== frame.metadata.deviceWidth });
+          keyFrame: !!params.keyFrame || lease.encodedWidth !== frame.metadata.deviceWidth,
+          outputSize: lease.viewport ? { width: Math.round(lease.viewport.width * lease.viewport.deviceScaleFactor), height: Math.round(lease.viewport.height * lease.viewport.deviceScaleFactor) } : undefined });
         if (!video || video.error) throw new Error(video?.error || 'Encoder unavailable');
         if (video.unchanged) return { frame: null };
         lease.encodedWidth = frame.metadata.deviceWidth;
-        return { frame: { sequence: frame.sequence, metadata: frame.metadata, video } };
+        return { frame: { sequence: frame.sequence, metadata: frame.metadata, video, viewportRevision: frame.viewportRevision } };
       } catch (error) {
         await videoMessage({ operation: 'close', id: lease.id }).catch(() => {});
         return { frame: null, error: String(error) };

@@ -33,6 +33,7 @@ git tag v<version>
 ## Important Files
 
 - `src/cli.ts` — Commander CLI and browser command implementations.
+- `src/page.ts` — accessibility snapshots, form actions, waits, downloads and windows.
 - `src/groups.ts` — tab group commands, browser pinning, metadata and membership.
 - `src/client.ts` — CLI config resolution, local server auto-start, HTTP request helpers.
 - `src/server.ts` — HTTP API, WebSocket broker, pairing, auth, active client routing.
@@ -99,7 +100,7 @@ Auth model:
 ## Extension Notes
 
 - Manifest: `extension/manifest.json`.
-- Required permissions: `tabs`, `tabGroups`, `debugger`, `storage`, `alarms`, `offscreen`.
+- Required permissions: `tabs`, `tabGroups`, `debugger`, `storage`, `alarms`, `offscreen`, `downloads`.
 - Popup state is stored in `chrome.storage.local`.
 - The extension auto-disables after idle timeout or too many consecutive command failures.
 - Chrome Web Store uploads should use the extension zip asset from the GitHub Release. Do not upload CRX unless intentionally using Verified CRX Uploads.

@@ -74,7 +74,7 @@ browser-bridge-cli press a --code KeyA --key-code 65 --modifiers 2 -t 123
 browser-bridge-cli press a --code KeyA --key-code 65 --modifiers 4 --commands selectAll -t 123
 ```
 
-Selector targets use main-document CSS and must match exactly one visible element. `click`/`hover` scroll into view and reject covered targets. Coordinates and wheel deltas are viewport CSS pixels. Positive deltas scroll down/right; `scroll` defaults to down 500 when no direction/delta is supplied. Explicit zeros remain zero. Wheel origin defaults to the viewport center; target nested containers using `--selector` or paired `--x/--y`.
+Selector targets use main-document CSS or semantic selectors and open shadow roots and must match exactly one visible element. `click`/`hover` scroll into view and reject covered targets. Coordinates and wheel deltas are viewport CSS pixels. Positive deltas scroll down/right; `scroll` defaults to down 500 when no direction/delta is supplied. Explicit zeros remain zero. Wheel origin defaults to the viewport center; target nested containers using `--selector` or paired `--x/--y`.
 
 `type` inserts text into the focused field without keyboard events. `press` forwards caller-supplied key, `--code`, `--key-code`, optional `--text`, comma-separated native `--commands`, and `--modifiers` (Alt=1, Control=2, Meta=4, Shift=8; add values to combine). Key mapping, combinations and platform behavior are the caller's responsibility.
 
@@ -143,3 +143,7 @@ Raw `cdp --session <id>` targets child iframe sessions (Chrome 125+); `cdp-event
 Keep the same tab/browser and `-k` throughout native sequences. Stop event capture and detach when finished. Native protocol support is limited to the CDP domains exposed by `chrome.debugger`.
 
 </details>
+
+## Page automation, windows and downloads
+
+[Examples and EGO Lite capability mapping](automation.md): `snapshot`, `focus`, `fill`, `select`, `wait`, `wait-for`, `wait-url`, `wait-load`, `wait-event`, `set-files`, `dialog`, `fetch`, `drag`, `mouse`, `back`, `forward`, `windows`, `downloads`.

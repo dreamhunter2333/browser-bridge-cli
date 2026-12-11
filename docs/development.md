@@ -145,7 +145,7 @@ Replace `X.Y.Z` with the intended new version; do not reuse or move an already-p
 1. Download the **ZIP asset attached to the GitHub Release**. Do not use a source archive, locally repackaged folder or CRX.
 2. Verify the ZIP's `manifest.json` version matches the release and inspect any permission changes.
 3. Sign in to the correct publisher account in the Developer Dashboard, open the existing Browser Bridge item and upload the new ZIP in its package section.
-4. Complete any required permission/privacy declarations. `tabGroups` manages native groups; `offscreen` supports local video encoding. Keep declarations consistent with [PRIVACY.md](../PRIVACY.md).
+4. Complete any required permission/privacy declarations. `tabGroups` manages native groups; `offscreen` supports local video encoding; `downloads` supports user-requested native download management. Keep declarations consistent with [PRIVACY.md](../PRIVACY.md).
 5. Submit for review and verify the dashboard status. Review submission, approval and public availability are separate states.
 
 Chrome may reject extension debugger control of its own store/dashboard (`The extensions gallery cannot be scripted`). In that case, perform the upload through normal browser UI manually. Do not weaken browser protections to bypass this restriction.

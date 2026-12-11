@@ -74,7 +74,7 @@ WebSocket upgrades. HTTP Basic credentials need TLS on untrusted networks.
   Click the input in the picture before typing. Ctrl+A/Cmd+A are forwarded without
   forcing select-all. Remote clipboard reads, browser chrome and OS dialogs are
   not included; host-intercepted shortcuts may not reach the source.
-- Screencast bounds are 1920 × 1080, preserving the source aspect ratio. The
+- In `server` resolution mode, screencast bounds are 1920 × 1080, preserving the source aspect ratio. The
   viewer fits available space without resizing the source viewport; a very wide
   source still displays small text in a narrow panel.
 - One controller per share and one capture lease per source tab. Different share
@@ -100,7 +100,7 @@ WebCodecs in `video.html`. No native executables or system libraries are require
 Chrome runtime messages use local base64 data; both network WebSocket hops carry
 binary encoded chunks. Bridge forwards the chunks without transcoding.
 
-VP8 targets 2 Mbps and at most about 15 fps. Actual throughput depends on page
+Server-mode VP8 targets 2 Mbps; client mode scales the bitrate with frame size up to 16 Mbps. Both target at most about 15 fps. Actual throughput depends on page
 changes and encoder performance. Identical PNG frames are skipped. No frames are
 encoded while no viewer is connected or the outgoing buffer is congested. VP8
 is lossy, not lossless text streaming.
@@ -116,3 +116,61 @@ Loading the HTML page or reading `share status` does not attach a debugger. Capt
 When the viewer disconnects, the screencast, encoder and share lease are released immediately. The in-memory channel remains available for a quick reconnect and is destroyed no later than 5 minutes after the viewer was last confirmed alive. HTTP status requests do not create or reset the channel. The saved definition and permanent URL remain, so reopening the link recreates the channel. A connected viewer keeps the share alive even without keyboard or mouse input. Explicit `share stop` still removes the definition.
 
 </details>
+
+## Resolution authority and embedded apps
+
+```bash
+browser-bridge-cli share start --resolution server
+browser-bridge-cli share links --tab 123 --resolution client
+browser-bridge-cli share links --tab 123 --resolution server
+```
+
+`server` is the default: the source browser keeps its viewport and video stays
+within 1920 × 1080. `client` sizes the source viewport to the viewer's **content
+area**, including sidebar/top-bar layout changes. Window and panel resizes are
+coalesced; input is paused until a frame for the new viewport arrives. Held keys
+and mouse buttons are released before resizing. Old frame input is discarded.
+
+The option applies to all three links returned by that command and switches live
+connections without changing their URLs. It is saved per share; omitting it keeps
+the saved mode. Status and returned links expose `resolution`. Disconnecting,
+switching away from a tab or returning to `server` clears the share's device
+metrics override and returns to the source browser's native viewport. Client
+mode replaces existing device-metrics emulation on that tab.
+
+Client-mode video follows the viewer's device pixel ratio, capped at 2, 8192 pixels
+per encoded edge and 32 megapixels. The logical viewport accepts 1–8192 CSS pixels
+per edge. Large panels reduce pixel density to fit these bounds; larger logical
+viewports and unsupported encoder dimensions fail explicitly. VP8 targets 2–16
+Mbps according to encoded dimensions, at about 15 fps. Capture may supply fewer
+native pixels than requested; scaling cannot create missing source detail.
+
+To embed in an app's right-hand panel, allow its exact web origin:
+
+```bash
+browser-bridge-cli share links --tab 123 --resolution client \
+  --embed-origin https://app.example.com
+# Remove the saved iframe allowlist:
+browser-bridge-cli share links --tab 123 --clear-embed-origins
+```
+
+```html
+<div style="height:100%;min-height:0">
+  <iframe src="https://bridge.example.com/share/HASH/"
+    title="Remote browser" style="width:100%;height:100%;border:0"></iframe>
+</div>
+```
+
+The parent must provide a definite panel height. No parent JavaScript or resize
+messages are needed: the viewer observes its own content area. Embedding is
+blocked by default through CSP `frame-ancestors`; `--embed-origin` accepts one or
+more exact HTTP(S) origins, without paths or wildcards. All ancestor frames must
+be allowed. CSP changes apply on the next iframe navigation; use share authentication or `share stop` to revoke an active connection. A native app can host its panel under a configured HTTPS/localhost
+origin; opaque `file:`/`null` origins are not accepted.
+
+Use localhost or HTTPS for WebCodecs. For a remote app, expose the Bridge through
+an authenticated HTTPS backend/reverse proxy; keep Bridge admin tokens on the
+backend, outside frontend code and iframe URLs. Configuring an embedding origin
+does not replace share authentication. Same-origin integration is simplest when
+browsers restrict third-party HTTP Basic prompts. The iframe supports normal
+pointer, drag, wheel, text and IME input; native clipboard/OS dialogs remain local.

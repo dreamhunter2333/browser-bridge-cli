@@ -43,10 +43,15 @@ function showTabs(m){
 }
 let renderEpoch=0;
 let ws,frame=null,pointer=null;
+let resolution='server',viewportRevision=0,viewerViewport=null,resizeTimer,viewportDirty=false;
+function viewport(){const area=canvas.parentElement;const width=Math.round(area.clientWidth),height=Math.round(area.clientHeight);if(!width||!height)return null;return{width,height,deviceScaleFactor:Math.min(devicePixelRatio||1,2,8192/width,8192/height,Math.sqrt(33554432/(width*height))),revision:viewportRevision}}
+function syncViewport(){const next=viewport();if(!next||ws?.readyState!==1)return;const changed=!viewerViewport||next.width!==viewerViewport.width||next.height!==viewerViewport.height||next.deviceScaleFactor!==viewerViewport.deviceScaleFactor;if(!changed&&!viewportDirty)return;release();releaseKeys();next.revision=++viewportRevision;viewerViewport=next;viewportDirty=false;if(resolution==='client'){frame=null;pointer=null}ws.send(JSON.stringify({type:'viewport',viewport:next}))}
+function resized(){fit();const next=viewport();if(!next||!viewerViewport||next.width===viewerViewport.width&&next.height===viewerViewport.height&&next.deviceScaleFactor===viewerViewport.deviceScaleFactor&&!viewportDirty)return;if(resolution==='client'){release();releaseKeys();frame=null;pointer=null;viewportDirty=true}clearTimeout(resizeTimer);resizeTimer=setTimeout(syncViewport,100)}
 function fit(){if(!frame)return;const area=canvas.parentElement;const style=getComputedStyle(area);const width=area.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight),height=area.clientHeight-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom);const scale=Math.min(width/canvas.width,height/canvas.height);canvas.style.width=canvas.width*scale+'px';canvas.style.height=canvas.height*scale+'px'}
-new ResizeObserver(fit).observe(canvas.parentElement);
+new ResizeObserver(resized).observe(canvas.parentElement);
+window.addEventListener('resize',resized);
 function point(e){const r=canvas.getBoundingClientRect();return{x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))}}
-function send(input){if(ws?.readyState===1&&frame)ws.send(JSON.stringify({type:'input',geometry:frame.geometry,...input}))}
+function send(input){if(ws?.readyState===1&&frame&&(resolution!=='client'||!viewportDirty&&frame.viewportRevision===viewerViewport?.revision))ws.send(JSON.stringify({type:'input',geometry:frame.geometry,...input}))}
 let decoder=null,videoGeometry='',videoFrames=new Map();
 function resetVideo(){if(decoder&&decoder.state!=='closed')decoder.close();decoder=null;videoGeometry='';videoFrames.clear()}
 function streamError(message){resetVideo();renderEpoch++;frame=null;canvas.hidden=true;empty.hidden=false;status.textContent=message;button.hidden=false;button.disabled=false;if(ws){ws.onclose=null;ws.close()}}
@@ -54,10 +59,11 @@ function decodeVideo(packet){
   try{
     const size=new DataView(packet).getUint32(0);if(size>packet.byteLength-4)throw Error('Invalid packet');
     const m=JSON.parse(new TextDecoder().decode(new Uint8Array(packet,4,size))),v=m.video;
+    if(resolution==='client'&&m.viewportRevision!==viewerViewport?.revision)return;
     if(!decoder||videoGeometry!==m.geometry){
       resetVideo();if(v.type!=='key')throw Error('Missing keyframe');videoGeometry=m.geometry;
       const epoch=renderEpoch;
-      decoder=new VideoDecoder({output(image){try{const meta=videoFrames.get(image.timestamp);videoFrames.delete(image.timestamp);if(!meta||epoch!==renderEpoch)return;canvas.width=image.displayWidth;canvas.height=image.displayHeight;ctx.drawImage(image,0,0);frame=meta;canvas.hidden=false;empty.hidden=true;button.hidden=false;status.textContent='● 已连接 · VP8';canvas.dataset.transport='vp8';fit()}finally{image.close()}},error:error=>streamError('串流解码失败：'+error.message)});
+      decoder=new VideoDecoder({output(image){try{const meta=videoFrames.get(image.timestamp);videoFrames.delete(image.timestamp);if(!meta||epoch!==renderEpoch||(resolution==='client'&&(viewportDirty||meta.viewportRevision!==viewerViewport?.revision)))return;canvas.width=image.displayWidth;canvas.height=image.displayHeight;ctx.drawImage(image,0,0);frame=meta;canvas.hidden=false;empty.hidden=true;button.hidden=false;status.textContent='● 已连接 · VP8';canvas.dataset.transport='vp8';fit()}finally{image.close()}},error:error=>streamError('串流解码失败：'+error.message)});
       decoder.configure({codec:v.codec,codedWidth:v.width,codedHeight:v.height,optimizeForLatency:true});
     }
     if(decoder.decodeQueueSize>30)throw Error('Decoder overloaded');
@@ -69,10 +75,11 @@ async function connect(){
   try{video=typeof VideoDecoder!=='undefined'&&(await VideoDecoder.isConfigSupported({codec:'vp8'})).supported}catch{}
   if(!video){status.textContent='此浏览器不支持 WebCodecs VP8，请使用 localhost 或 HTTPS';button.disabled=false;return}
   ws=new WebSocket(location.protocol.replace('http','ws')+'//'+location.host+location.pathname+'stream');ws.binaryType='arraybuffer';
-  ws.onopen=()=>ws.send(JSON.stringify({type:'hello',video}));
+  ws.onopen=()=>{viewportDirty=false;viewerViewport=viewport();ws.send(JSON.stringify({type:'hello',video,viewport:viewerViewport}))};
   ws.onmessage=e=>{
     if(e.data instanceof ArrayBuffer){decodeVideo(e.data);return}
     const m=JSON.parse(e.data);
+    if(m.type==='config'){resolution=m.resolution;release();releaseKeys();resetVideo();renderEpoch++;frame=null;syncViewport()}
     if(m.type==='tabs')showTabs(m);
     if(m.type==='paused'){resetVideo();renderEpoch++;frame=null;pointer=null;canvas.hidden=true;empty.hidden=false;status.textContent=m.message;button.hidden=true}
     if(m.type==='error'){if(m.fatal)streamError(m.error);else status.textContent=m.error}

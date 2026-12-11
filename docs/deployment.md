@@ -126,6 +126,7 @@ Pairing is rate limited: HTTP five attempts/minute/IP, WebSocket five failed att
 | `storage` | Pairing and popup settings. |
 | `alarms` | MV3 keepalive, reconnect and idle checks. |
 | `offscreen` | Browser-native encoding for live sharing. |
+| `downloads` | User-requested native download listing, start, pause, resume and cancel. |
 
 The whitelist checks configured tab/page actions and all tabs affected by group mutations. Tab/group metadata listing and network/cookie retrieval are outside that check. Browser-native restrictions still apply even when a URL is whitelisted. Read the [privacy policy](../PRIVACY.md) for data handling.
 

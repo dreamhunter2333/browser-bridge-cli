@@ -99,11 +99,13 @@ export async function generateCode(baseUrl: string, token: string): Promise<stri
   return (body.data as { code: string }).code;
 }
 
-export async function launchBrowserWithExtension(wsUrl: string): Promise<BrowserContext> {
+export async function launchBrowserWithExtension(wsUrl: string, options: { viewport?: null } = {}): Promise<BrowserContext> {
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bb-chrome-'));
   const context = await chromium.launchPersistentContext(userDataDir, {
     channel: 'chromium',
     headless: true,
+    downloadsPath: path.join(userDataDir, 'downloads'),
+    ...options,
     args: [
       `--disable-extensions-except=${EXTENSION_PATH}`,
       `--load-extension=${EXTENSION_PATH}`,

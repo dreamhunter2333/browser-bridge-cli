@@ -4,8 +4,22 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { shareView } from './share-view.js';
 
 export type BridgeCall = (action: string, params?: Record<string, unknown>) => Promise<any>;
-type Frame = { type: 'frame'; video: { data: Buffer; codec: string; type: string; timestamp: number; width: number; height: number }; tabId: number; geometry: string; width: number; height: number };
+type Frame = { type: 'frame'; video: { data: Buffer; codec: string; type: string; timestamp: number; width: number; height: number }; tabId: number; geometry: string; width: number; height: number; viewportRevision?: number };
 export const SHARE_CHANNEL_IDLE_TIMEOUT = 5 * 60 * 1000;
+
+export function shareEmbedOrigins(value: unknown): string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new Error('Embed origins must be an array');
+  return [...new Set(value.map(origin => {
+    const url = new URL(origin);
+    if (typeof origin !== 'string' || !['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.origin !== origin) throw new Error('Embed origins must be exact HTTP(S) origins without paths');
+    return url.origin;
+  }))];
+}
+
+export function shareCsp(origins: string[] = []) {
+  return "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors " + (origins.length ? origins.join(' ') : "'none'");
+}
 
 export function shareIdentity(identity: string) {
   return { basePath: '/share/' + createHash('sha256').update(identity).digest('hex').slice(0, 24) + '/' };
@@ -31,7 +45,29 @@ export function shareAccess(req: IncomingMessage, bindHost: string, credentials?
     return timingSafeEqual(credentials, supplied) ? 200 : 401;
   }
 
-export async function startShare(call: BridgeCall, opts: { tabId?: number; followActive?: boolean; tabs?: boolean; username?: string; password?: string; authHash?: string; server?: Server; onStop?: () => void; basePath: string; host: string; port: number }) {
+export async function startShare(call: BridgeCall, opts: { tabId?: number; followActive?: boolean; tabs?: boolean; resolution?: 'server' | 'client'; embedOrigins?: string[]; username?: string; password?: string; authHash?: string; server?: Server; onStop?: () => void; basePath: string; host: string; port: number }) {
+  let resolution = opts.resolution ?? 'server';
+  let viewport: { width: number; height: number; deviceScaleFactor: number; revision: number } | undefined;
+  let resizePending = false;
+  function readViewport(value: any) {
+    if (!value || ![value.width, value.height].every(v => Number.isInteger(v) && v > 0 && v <= 8192)
+      || !Number.isFinite(value.deviceScaleFactor) || value.deviceScaleFactor < 0.1 || value.deviceScaleFactor > 2
+      || value.width * value.deviceScaleFactor > 8192 || value.height * value.deviceScaleFactor > 8192
+      || value.width * value.height * value.deviceScaleFactor ** 2 > 33554433
+      || !Number.isSafeInteger(value.revision) || value.revision < 0) throw new Error('Invalid viewer viewport');
+    return { width: value.width, height: value.height, deviceScaleFactor: value.deviceScaleFactor, revision: value.revision };
+  }
+  function invalidateViewport() {
+    resizePending = true;
+    latest = undefined; delivered = undefined;
+    generation++;
+  }
+  function setResolution(mode: 'server' | 'client') {
+    if (mode === resolution) return;
+    resolution = mode;
+    invalidateViewport();
+    if (controller?.readyState === WebSocket.OPEN) controller.send(JSON.stringify({ type: 'config', resolution }));
+  }
   const { basePath } = opts;
   const localOnly = localShareHost(opts.host);
   if ((!localOnly || opts.username || opts.password) && !opts.authHash && (!opts.username || !opts.password)) throw new Error('Non-local listeners require --username and --password-env');
@@ -80,13 +116,13 @@ export async function startShare(call: BridgeCall, opts: { tabId?: number; follo
     }
     if (req.method === 'GET' && req.url === basePath) {
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
-      res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'");
+      res.setHeader('Content-Security-Policy', shareCsp(shareEmbedOrigins(opts.embedOrigins)));
       res.end(shareView);
       return;
     }
     res.setHeader('Content-Type', 'application/json');
     if (req.method === 'GET' && req.url === basePath + 'status') {
-      res.end(JSON.stringify({ tabId: tabId ?? null, mode: opts.tabs ? 'browser' : opts.followActive ? 'active' : 'tab', paused, transport: 'vp8', connected: !!controller, capturing: acquired, attached: acquired, running: !closed, defined: true, idleExpiresAt: viewerIdleExpiresAt }));
+      res.end(JSON.stringify({ tabId: tabId ?? null, mode: opts.tabs ? 'browser' : opts.followActive ? 'active' : 'tab', resolution, paused, transport: 'vp8', connected: !!controller, capturing: acquired, attached: acquired, running: !closed, defined: true, idleExpiresAt: viewerIdleExpiresAt }));
       return;
     }
     if (req.method === 'POST' && req.url === basePath + 'stop') {
@@ -143,7 +179,7 @@ export async function startShare(call: BridgeCall, opts: { tabId?: number; follo
     if (!['down', 'up', 'move', 'wheel'].includes(m.event)) throw new Error('Unsupported input');
     if (![m.x, m.y].every(v => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1)) throw new Error('Invalid coordinates');
     if (m.event === 'wheel' && ![m.deltaX, m.deltaY].every(v => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 2000)) throw new Error('Invalid wheel delta');
-    lastX = m.x * Math.max(0, latest.width - 1); lastY = m.y * Math.max(0, latest.height - 1);
+    lastX = Math.min(m.x * latest.width, Math.max(0, latest.width - 1)); lastY = Math.min(m.y * latest.height, Math.max(0, latest.height - 1));
     if (m.event === 'down') pressed = true;
     if (m.event === 'up') pressed = false;
     await cdp('Input.dispatchMouseEvent', {
@@ -168,12 +204,23 @@ export async function startShare(call: BridgeCall, opts: { tabId?: number; follo
         if (controller !== ws) {
           if (m.type !== 'hello' || controller) { ws.close(1008, 'Invalid session or controller already connected'); return; }
           if (m.video !== true) { error(ws, '观看端不支持 WebCodecs VP8，请使用支持的浏览器和 localhost 或 HTTPS', true); ws.close(1003, 'VP8 required'); return; }
+          viewport = m.viewport === undefined ? undefined : readViewport(m.viewport);
+          if (resolution === 'client' && !viewport) throw new Error('Viewer viewport required');
           forceKey = true;
           controllerLastAlive = Date.now();
           viewerIdleExpiresAt = null;
           clearTimeout(viewerIdleTimer);
           clearTimeout(timeout); controller = ws; delivered = latest; tabsPayload = ""; lastTabsAt = 0;
+          if (resolution === 'client') invalidateViewport();
+          ws.send(JSON.stringify({ type: 'config', resolution }));
           if (paused) ws.send(JSON.stringify({ type: 'paused', message: paused }));
+          return;
+        }
+        if (m.type === 'viewport' && !closed) {
+          const next = readViewport(m.viewport);
+          if (viewport && next.revision <= viewport.revision) return;
+          viewport = next;
+          if (resolution === 'client') invalidateViewport();
           return;
         }
         if (m.type === 'select-tab' && opts.tabs && !closed) {
@@ -251,8 +298,11 @@ export async function startShare(call: BridgeCall, opts: { tabId?: number; follo
       if (id == null || (url != null && !/^https?:/.test(url) && url !== 'about:blank')) throw new Error('当前标签页不可共享，请切换到网页');
       const lease = await call('cdp.retain', { tabId });
       leaseId = lease.leaseId; tabId = lease.tabId; acquired = true;
-      const capture = await call('cdp.frames', { tabId, leaseId, start: true });
+      const epoch = generation;
+      const capture = await call('cdp.frames', { tabId, leaseId, start: true, viewport: resolution === 'client' ? viewport : undefined });
+      if (epoch === generation) resizePending = false;
       if (capture.video !== true) throw new Error('WebCodecs 串流不可用，请重新加载最新版扩展');
+      if (resolution === 'client' && capture.adaptive !== true) throw new Error('WebCodecs adaptive resolution requires reloading the updated extension');
       forceKey = true;
       paused = ''; switching = false;
     } catch (e: any) {
@@ -317,6 +367,17 @@ export async function startShare(call: BridgeCall, opts: { tabId?: number; follo
           if (payload !== tabsPayload) { controller.send(payload); tabsPayload = payload; }
         }
         if (!acquired) { await new Promise(resolve => setTimeout(resolve, 250)); continue; }
+        if (resizePending) {
+          const next = resolution === 'client' ? viewport : null;
+          const epoch = generation;
+          await inputQueue;
+          await release();
+          const result = await call('cdp.frames', { tabId, leaseId, resize: true, viewport: next });
+          if (next && result.adaptive !== true) throw new Error('WebCodecs adaptive resolution requires reloading the updated extension');
+          if (epoch !== generation) continue;
+          resizePending = false; forceKey = true; sequence = 0;
+        }
+        const epoch = generation;
         let frame;
         try {
           const result = await call('cdp.frames', { tabId, leaseId, since: sequence, keyFrame: forceKey, idle: !controller || controller.bufferedAmount >= 512 * 1024 || !!(latest && latest !== delivered) });
@@ -331,11 +392,13 @@ export async function startShare(call: BridgeCall, opts: { tabId?: number; follo
           continue;
         }
         if (frame) {
+          if (epoch !== generation || resizePending) continue;
           sequence = frame.sequence;
           const { deviceWidth: width } = frame.metadata;
           // The image excludes browser top controls; deviceHeight may include them.
-          const height = width * frame.video.height / frame.video.width;
-          latest = { type: 'frame', tabId: tabId!, video: frame.video, width, height, geometry: `${generation}:${tabId}:${width}:${height}` };
+          const height = resolution === 'client' && viewport ? viewport.height : width * frame.video.height / frame.video.width;
+          if (resolution === 'client' && viewport && (frame.viewportRevision !== viewport.revision || Math.abs(width - viewport.width) > 1 || Math.abs(height - viewport.height) > 1)) continue;
+          latest = { type: 'frame', tabId: tabId!, video: frame.video, width, height, geometry: `${generation}:${tabId}:${width}:${height}`, ...(resolution === 'client' ? { viewportRevision: viewport?.revision } : {}) };
         }
         if (latest && latest !== delivered && controller?.readyState === WebSocket.OPEN && controller.bufferedAmount < 512 * 1024) {
           const { data, ...video } = latest.video;
@@ -359,6 +422,8 @@ export async function startShare(call: BridgeCall, opts: { tabId?: number; follo
     armViewerIdle();
     return {
       server,
+      setResolution,
+      get resolution() { return resolution; },
       get tabId() { return tabId; },
       get connected() { return controller?.readyState === WebSocket.OPEN; },
       get capturing() { return acquired; },
