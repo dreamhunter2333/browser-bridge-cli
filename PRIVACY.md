@@ -24,6 +24,8 @@ If the user configures a remote Bridge Server, browser data may be transmitted t
 
 When the user creates a live share, the configured Bridge Server relays page frames to connected viewers and viewer input to the source browser. Share access uses the server's configured viewer authentication; sharing outside loopback requires a username and password. Users choose the server and who can access the share.
 
+Optional media requires a trusted source origin configured by the CLI user. The Bridge exchanges WebRTC session descriptions, which may include network addresses. The viewer can send separately enabled microphone and camera tracks directly to that source page, whose scripts can access them. The source user can share tab audio through the browser picker. Browser Bridge does not store these tracks or configure third-party media relays.
+
 ## Local Storage
 
 The extension stores the following data in `chrome.storage.local`:

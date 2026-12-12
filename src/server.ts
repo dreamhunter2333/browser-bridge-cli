@@ -6,7 +6,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { randomUUID, randomInt, createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { startShare, shareIdentity } from './share.js';
-import { localShareHost, shareAccess, sendShareView, shareEmbedOrigins } from './share-access.js';
+import { localShareHost, shareAccess, sendShareView, shareEmbedOrigins, shareMediaOrigin } from './share-access.js';
 
 // --- CLI args ---
 
@@ -126,8 +126,6 @@ const pidFile = path.join(stateDir, 'server.pid');
 fs.writeFileSync(pidFile, String(process.pid));
 function cleanupPid() { try { fs.unlinkSync(pidFile); } catch {} }
 process.on('exit', cleanupPid);
-process.on('SIGTERM', () => { cleanupPid(); process.exit(0); });
-process.on('SIGINT', () => { cleanupPid(); process.exit(0); });
 
 // --- Multi-client ---
 
@@ -224,7 +222,7 @@ function authenticateRequest(req: http.IncomingMessage): boolean {
   return false;
 }
 
-type ShareDefinition = { clientName: string; tabId?: number; followActive?: boolean; tabs?: boolean; basePath: string; authHash?: string; resolution?: 'server' | 'client'; embedOrigins?: string[] };
+type ShareDefinition = { clientName: string; tabId?: number; followActive?: boolean; tabs?: boolean; basePath: string; authHash?: string; resolution?: 'server' | 'client'; embedOrigins?: string[]; mediaOrigin?: string };
 const sharesFile = path.join(stateDir, 'shares.json');
 const shareDefinitions = new Map<string, ShareDefinition>();
 const liveShares = new Map<string, Awaited<ReturnType<typeof startShare>>>();
@@ -234,6 +232,8 @@ try {
     if (!/^\/share\/[a-f0-9]{24}\/$/.test(definition.basePath)) continue;
     try { definition.embedOrigins = shareEmbedOrigins(definition.embedOrigins); }
     catch { definition.embedOrigins = []; }
+    try { definition.mediaOrigin = shareMediaOrigin(definition.mediaOrigin); }
+    catch { delete definition.mediaOrigin; }
     shareDefinitions.set(definition.basePath, definition);
   }
 } catch {}
@@ -290,6 +290,7 @@ const server = http.createServer(async (req, res) => {
         tabId: session?.tabId ?? definition.tabId ?? null,
         mode: definition.tabs ? 'browser' : definition.followActive ? 'active' : 'tab',
         resolution: session?.resolution ?? definition.resolution ?? 'server',
+        mediaOrigin: definition.mediaOrigin,
         embedOrigins: definition.embedOrigins ?? [],
         paused: session?.paused ?? '',
         transport: 'vp8',
@@ -388,6 +389,7 @@ const server = http.createServer(async (req, res) => {
 
       if (action === 'share.start' || action === 'share.links') {
         if (params?.resolution !== undefined && !['server', 'client'].includes(params.resolution)) throw new Error('Invalid resolution mode');
+        const mediaOrigin = shareMediaOrigin(params?.mediaOrigin);
         const embedOrigins = params?.embedOrigins === undefined ? undefined : shareEmbedOrigins(params.embedOrigins);
         const client = getReadyClient(clientId);
         if (!client) throw new Error('No connected browser');
@@ -406,21 +408,24 @@ const server = http.createServer(async (req, res) => {
           { mode: 'browser', tabId: undefined, tabs: true, followActive: false },
         ].map(({ mode, ...target }) => {
           const identity = shareIdentity(JSON.stringify([client.name, target.tabId ?? mode]));
-          const authHash = loginHash ?? shareDefinitions.get(identity.basePath)?.authHash;
+          const saved = shareDefinitions.get(identity.basePath);
+          const authHash = loginHash ?? saved?.authHash;
           if (!localShareHost(HOST) && !authHash) throw new Error('Non-local listeners require --username and --password-env');
-          const resolution = params?.resolution ?? shareDefinitions.get(identity.basePath)?.resolution ?? 'server';
-          return { mode, definition: { ...identity, clientName: client.name, ...target, authHash, resolution, embedOrigins: embedOrigins ?? shareDefinitions.get(identity.basePath)?.embedOrigins ?? [] } };
+          const resolution = params?.resolution ?? saved?.resolution ?? 'server';
+          return { mode, definition: { ...identity, clientName: client.name, ...target, authHash, resolution,
+            mediaOrigin: params?.mediaOrigin === undefined ? saved?.mediaOrigin : mediaOrigin,
+            embedOrigins: embedOrigins ?? saved?.embedOrigins ?? [] } };
         });
         const links: Record<string, unknown> = {};
         for (const { mode, definition } of definitions) {
           const previous = shareDefinitions.get(definition.basePath);
           await startingShares.get(definition.basePath);
-          if (previous && previous.authHash !== definition.authHash) {
+          if (previous && (previous.authHash !== definition.authHash || previous.mediaOrigin !== definition.mediaOrigin)) {
             await liveShares.get(definition.basePath)?.stop();
           }
           liveShares.get(definition.basePath)?.setResolution(definition.resolution);
           shareDefinitions.set(definition.basePath, definition);
-          links[mode] = { path: definition.basePath, tabId: definition.tabId ?? null, resolution: definition.resolution };
+          links[mode] = { path: definition.basePath, tabId: definition.tabId ?? null, resolution: definition.resolution, mediaOrigin: definition.mediaOrigin };
         }
         saveShares();
         sendJson(res, 200, { success: true, data: { clientId: client.id, links } });
@@ -677,11 +682,12 @@ let shuttingDown = false;
 async function shutdown() {
   if (shuttingDown) return;
   shuttingDown = true;
-  const timeout = setTimeout(() => process.exit(0), 5000);
+  setTimeout(() => process.exit(0), 5000).unref();
+  server.close();
+  await Promise.allSettled([...startingShares.values()]);
   await Promise.allSettled([...liveShares.values()].map(s => s.stop()));
-  clearTimeout(timeout);
   for (const client of clients.values()) { clearInterval(client.heartbeat); client.ws.terminate(); }
-  server.close(() => process.exit(0));
+  process.exit(0);
 }
 process.once('SIGTERM', () => { void shutdown(); });
 process.once('SIGINT', () => { void shutdown(); });

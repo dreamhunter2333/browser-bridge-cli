@@ -69,6 +69,14 @@ test('CLI share: streaming, all tab modes, input, authentication and stop', asyn
     await expect(viewer.locator('#status')).toContainText('已连接');
     await expect(viewer.locator('canvas')).toHaveAttribute('data-transport', 'vp8');
     await expect.poll(async () => await (await fetch(url + 'status')).json()).toMatchObject({ running: true, connected: true, capturing: true, attached: true });
+    await viewer.locator('canvas').evaluate(canvas => {
+      (window as any).repeatedWrites = 0;
+      new MutationObserver(records => {
+        for (const record of records) {
+          if (record.oldValue === canvas.getAttribute(record.attributeName!)) (window as any).repeatedWrites++;
+        }
+      }).observe(canvas, { attributes: true, attributeOldValue: true, attributeFilter: ['width', 'height'] });
+    });
     for (let i = 0; i < 6; i++) {
       const color = i % 2 ? '#10e020' : '#e01020';
       await target.locator('button').evaluate((el, color) => { el.style.background = color; }, color);
@@ -77,6 +85,7 @@ test('CLI share: streaming, all tab modes, input, authentication and stop', asyn
         return p[1] > p[0];
       })).toBe(!!(i % 2));
     }
+    expect(await viewer.evaluate(() => (window as any).repeatedWrites)).toBe(0);
     expect(videoKinds).toContain('key'); expect(videoKinds).toContain('delta');
     const pixel = await viewer.locator('canvas').evaluate((c: HTMLCanvasElement) => Array.from(c.getContext('2d')!.getImageData(20, 20, 1, 1).data));
     expect(pixel[2]).toBeGreaterThan(pixel[0]);

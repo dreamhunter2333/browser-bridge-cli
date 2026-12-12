@@ -1,3 +1,10 @@
+function toBase64(data) {
+  if (data.toBase64) return data.toBase64();
+  let binary = '';
+  for (let i = 0; i < data.length; i += 8192) binary += String.fromCharCode(...data.subarray(i, i + 8192));
+  return btoa(binary);
+}
+
 const encoders = new Map();
 
 async function videoRequest(message) {
@@ -14,9 +21,8 @@ async function videoRequest(message) {
     return {};
   }
   let state = encoders.get(id);
-  if (state?.lastImage === message.data && !message.keyFrame) return { unchanged: true };
   if (!state) { state = { encoder: null, cancelled: false }; encoders.set(id, state); }
-  const bytes = Uint8Array.from(atob(message.data), c => c.charCodeAt(0));
+  const bytes = Uint8Array.fromBase64 ? Uint8Array.fromBase64(message.data) : Uint8Array.from(atob(message.data), c => c.charCodeAt(0));
   let bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
   try {
     if (message.outputSize && message.layout) {
@@ -43,9 +49,7 @@ async function videoRequest(message) {
         output(chunk) {
           const data = new Uint8Array(chunk.byteLength);
           chunk.copyTo(data);
-          let binary = '';
-          for (let i = 0; i < data.length; i += 8192) binary += String.fromCharCode(...data.subarray(i, i + 8192));
-          current.chunks.push({ data: btoa(binary), type: chunk.type, timestamp: chunk.timestamp });
+          current.chunks.push({ data: toBase64(data), type: chunk.type, timestamp: chunk.timestamp });
         },
         error(error) { current.error = error; },
       });
@@ -62,7 +66,6 @@ async function videoRequest(message) {
     if (state.error) throw state.error;
     if (state.chunks.length !== 1) throw new Error('Unexpected encoded frame count');
     state.count++;
-    state.lastImage = message.data;
     state.sourceAspect = sourceAspect;
     return { ...state.chunks.shift(), codec: 'vp8', width: bitmap.width, height: bitmap.height, sourceAspect };
   } finally { bitmap.close(); }

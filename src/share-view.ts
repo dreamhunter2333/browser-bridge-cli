@@ -1,3 +1,5 @@
+import { mediaPanel, mediaScript } from './share-media-view.js';
+
 export const shareView = `<!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Browser Bridge · Live tab</title>
@@ -10,8 +12,11 @@ body{display:flex}main{flex:1;min-width:0;min-height:0;position:relative}
 #tab-list{display:flex;flex-direction:column;gap:3px;overflow:auto;min-height:0;scrollbar-width:thin;scrollbar-color:#333 transparent}.tab{position:relative;display:flex;align-items:center;gap:10px;min-height:44px;width:100%;text-align:left;border:0;border-radius:5px;background:transparent;padding:6px 10px;color:#a1a1a1;font-family:inherit}.tab:hover{background:#171717}.tab[aria-selected=true]{background:#1f1f1f;color:#fff}.tab[aria-selected=true]:before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:3px;border-radius:3px;background:#ededed}.tab-icon{flex:none;display:grid;place-items:center;width:26px;height:26px;background:#171717;border:1px solid #333;border-radius:5px;font-size:11px;font-weight:600;color:#666}.tab[aria-selected=true] .tab-icon{color:#ededed;border-color:#555}.tab-copy{min-width:0;flex:1}.tab-title,.tab small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tab-title{font-size:12px;line-height:17px;font-weight:500}.tab small{font-size:10px;color:#727272;line-height:15px;margin-top:1px}.tab[aria-selected=true] small{color:#888}.tab:focus-visible,#tabs .tool:focus-visible{outline:2px solid #888;outline-offset:-2px}
 #tab-empty{font-size:12px;color:#777;text-align:center;padding:20px 0}#tab-resize{position:absolute;right:-3px;top:0;bottom:0;width:6px;cursor:col-resize;z-index:2}#tab-resize:hover{background:#ededed44}body.tabs-collapsed #tabs{width:58px;padding:12px 6px}body.tabs-collapsed #tab-label,body.tabs-collapsed #layout,body.tabs-collapsed #tab-search,body.tabs-collapsed .tab-copy,body.tabs-collapsed #tab-resize{display:none}body.tabs-collapsed #tab-heading{justify-content:center;padding:0}body.tabs-collapsed .tab{justify-content:center;padding:8px 4px;min-height:44px}
 body.tabs-top{flex-direction:column}body.tabs-top #tabs{width:100%;padding:8px 12px;flex-direction:row;align-items:center;border-right:0;border-bottom:1px solid #262626;gap:12px}body.tabs-top #tab-heading{flex:none}body.tabs-top #tab-search{width:130px;flex:none}body.tabs-top #tab-list{flex-direction:row;overflow:auto}body.tabs-top .tab{width:180px;flex:none;min-height:44px}body.tabs-top .tab[aria-selected=true]:before{left:8px;right:8px;bottom:0;top:auto;height:3px;width:auto}body.tabs-top #tab-resize,body.tabs-top #collapse{display:none}body.tabs-top main{height:0}@media(max-width:600px){#tabs{width:180px}body.tabs-top #tab-label,body.tabs-top #tab-search{display:none}}
+#media{position:absolute;top:10px;right:10px;max-width:calc(100% - 20px);max-height:calc(100% - 20px);overflow:auto;background:#17191c;color:#eee;border:1px solid #393d42;border-radius:8px;font:13px/1.5 system-ui}
+#media summary{cursor:pointer;padding:6px 10px}#media>div{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;width:280px;max-width:100%;padding:4px 12px 12px;overflow-wrap:anywhere}#media fieldset{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0;padding:0;border:0;min-width:0}
+#media button,#media select{background:#292e33;border:1px solid #484f55;color:#fff;border-radius:5px;padding:7px;min-width:0}#media button[aria-pressed=true]{background:#743333}#media select,#media label{grid-column:1/-1}#media label{display:flex;gap:8px}#media input{flex:1;min-width:0;accent-color:#c0d5ec}#media #play{grid-column:1/-1}#media-status{color:#c0c5ca}
 </style>
-<aside id="tabs" hidden aria-label="浏览器标签页"><div id="tab-heading"><div id="tab-label">标签页 <span id="tab-count">0</span></div><div class="tab-tools"><button class="tool" id="layout" title="置于顶部" aria-label="置于顶部"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3" width="15" height="14" rx="2"/><path d="M3 7h14M7 3v4"/></svg></button><button class="tool" id="collapse" title="收起标签栏" aria-label="收起标签栏"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 5l-5 5 5 5"/></svg></button></div></div><input id="tab-search" type="search" placeholder="搜索标签页" aria-label="搜索标签页"><div id="tab-list" role="tablist" aria-orientation="vertical"></div><div id="tab-empty" hidden>没有匹配的标签页</div><div id="tab-resize" role="separator" aria-label="调整标签栏宽度" aria-orientation="vertical"></div></aside><main><div id="empty"><span id="status" role="status">等待连接</span><button id="connect">连接</button></div><canvas hidden aria-label="远程标签页；支持点击、拖动和滚动"></canvas><textarea id="keyboard" aria-label="输入到远程标签页" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea></main>
+<aside id="tabs" hidden aria-label="浏览器标签页"><div id="tab-heading"><div id="tab-label">标签页 <span id="tab-count">0</span></div><div class="tab-tools"><button class="tool" id="layout" title="置于顶部" aria-label="置于顶部"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3" width="15" height="14" rx="2"/><path d="M3 7h14M7 3v4"/></svg></button><button class="tool" id="collapse" title="收起标签栏" aria-label="收起标签栏"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 5l-5 5 5 5"/></svg></button></div></div><input id="tab-search" type="search" placeholder="搜索标签页" aria-label="搜索标签页"><div id="tab-list" role="tablist" aria-orientation="vertical"></div><div id="tab-empty" hidden>没有匹配的标签页</div><div id="tab-resize" role="separator" aria-label="调整标签栏宽度" aria-orientation="vertical"></div></aside><main><div id="empty"><span id="status" role="status">等待连接</span><button id="connect">连接</button></div><canvas hidden aria-label="远程标签页；支持点击、拖动和滚动"></canvas><textarea id="keyboard" aria-label="输入到远程标签页" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>${mediaPanel}</main>
 <script>
 const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d'),status=document.querySelector('#status'),button=document.querySelector('#connect'),empty=document.querySelector('#empty'),keyboard=document.querySelector('#keyboard');
 const tabPanel=document.querySelector('#tabs'),tabList=document.querySelector('#tab-list'),layout=document.querySelector('#layout'),collapse=document.querySelector('#collapse'),search=document.querySelector('#tab-search');
@@ -31,7 +36,7 @@ function showTabs(m){
     if(!el){
       el=document.createElement('button');el.className='tab';el.dataset.id=t.id;el.setAttribute('role','tab');
       el.innerHTML='<span class="tab-icon" aria-hidden="true"></span><span class="tab-copy"><span class="tab-title"></span><small></small></span>';
-      el.onclick=()=>{if(ws?.readyState!==1)return;release();releaseKeys();renderEpoch++;frame=null;canvas.hidden=true;empty.hidden=false;status.textContent='正在切换标签页';button.hidden=true;ws.send(JSON.stringify({type:'select-tab',tabId:t.id}))};
+      el.onclick=()=>{if(ws?.readyState!==1)return;media.stop();release();releaseKeys();renderEpoch++;frame=null;canvas.hidden=true;empty.hidden=false;status.textContent='正在切换标签页';button.hidden=true;ws.send(JSON.stringify({type:'select-tab',tabId:t.id}))};
     }
     let host=t.url;try{host=new URL(t.url).hostname||t.url}catch{}
     el.querySelector('.tab-title').textContent=t.title;el.querySelector('small').textContent=host;
@@ -43,6 +48,7 @@ function showTabs(m){
 }
 let renderEpoch=0;
 let ws,frame=null,pointer=null;
+${mediaScript}
 let resolution='server',viewportRevision=0,viewerViewport=null,resizeTimer,viewportDirty=false;
 const area=canvas.parentElement;
 function viewport(){
@@ -100,17 +106,38 @@ function point(e){const r=canvas.getBoundingClientRect();return{x:Math.max(0,Mat
 function send(input){if(ws?.readyState===1&&frame&&(resolution!=='client'||!viewportDirty&&frame.viewportRevision===viewerViewport?.revision))ws.send(JSON.stringify({type:'input',geometry:frame.geometry,...input}))}
 let decoder=null,videoGeometry='',videoFrames=new Map();
 function resetVideo(){if(decoder&&decoder.state!=='closed')decoder.close();decoder=null;videoGeometry='';videoFrames.clear()}
-function streamError(message){resetVideo();renderEpoch++;frame=null;canvas.hidden=true;empty.hidden=false;status.textContent=message;button.hidden=false;button.disabled=false;if(ws){ws.onclose=null;ws.close()}}
+function streamError(message){media.configure();resetVideo();renderEpoch++;frame=null;canvas.hidden=true;empty.hidden=false;status.textContent=message;button.hidden=false;button.disabled=false;if(ws){ws.onclose=null;ws.close()}}
+const headerDecoder=new TextDecoder();
 function decodeVideo(packet){
   try{
     const size=new DataView(packet).getUint32(0);if(size>packet.byteLength-4)throw Error('Invalid packet');
-    const m=JSON.parse(new TextDecoder().decode(new Uint8Array(packet,4,size))),v=m.video;
+    const m=JSON.parse(headerDecoder.decode(new Uint8Array(packet,4,size))),v=m.video;
     if(resolution==='client'&&m.viewportRevision!==viewerViewport?.revision)return;
     if(!decoder||videoGeometry!==m.geometry){
       pointer=null;keys.clear();frame=null;
       resetVideo();if(v.type!=='key')throw Error('Missing keyframe');videoGeometry=m.geometry;
       const epoch=renderEpoch;
-      decoder=new VideoDecoder({output(image){try{const meta=videoFrames.get(image.timestamp);videoFrames.delete(image.timestamp);if(!meta||epoch!==renderEpoch||(resolution==='client'&&(viewportDirty||meta.viewportRevision!==viewerViewport?.revision)))return;canvas.width=image.displayWidth;canvas.height=image.displayHeight;ctx.drawImage(image,0,0);frame=meta;canvas.hidden=false;empty.hidden=true;button.hidden=false;status.textContent='● 已连接 · VP8';canvas.dataset.transport='vp8';fit()}finally{image.close()}},error:error=>streamError('串流解码失败：'+error.message)});
+      decoder=new VideoDecoder({
+        output(image){
+          try{
+            const meta=videoFrames.get(image.timestamp);
+            videoFrames.delete(image.timestamp);
+            if(!meta||epoch!==renderEpoch||(resolution==='client'&&(viewportDirty||meta.viewportRevision!==viewerViewport?.revision)))return;
+            const resize=canvas.width!==image.displayWidth||canvas.height!==image.displayHeight;
+            if(canvas.width!==image.displayWidth)canvas.width=image.displayWidth;
+            if(canvas.height!==image.displayHeight)canvas.height=image.displayHeight;
+            ctx.drawImage(image,0,0);
+            const first=!frame;
+            frame=meta;
+            if(first){
+              canvas.hidden=false;empty.hidden=true;button.hidden=false;
+              status.textContent='● 已连接 · VP8';canvas.dataset.transport='vp8';
+            }
+            if(first||resize)fit();
+          }finally{image.close()}
+        },
+        error:error=>streamError('串流解码失败：'+error.message)
+      });
       decoder.configure({codec:v.codec,codedWidth:v.width,codedHeight:v.height,optimizeForLatency:true});
     }
     if(decoder.decodeQueueSize>30)throw Error('Decoder overloaded');
@@ -135,12 +162,14 @@ async function connect(){
   ws.onmessage=e=>{
     if(e.data instanceof ArrayBuffer){decodeVideo(e.data);return}
     const m=JSON.parse(e.data);
-    if(m.type==='config'){resolution=m.resolution;release();releaseKeys();resetVideo();renderEpoch++;frame=null;syncViewport()}
+    if(m.type==='media-alive')media.renew();
+    if(m.type==='media-answer')void media.answer(m);
+    if(m.type==='config'){media.configure(m.mediaOrigin);resolution=m.resolution;release();releaseKeys();resetVideo();renderEpoch++;frame=null;syncViewport()}
     if(m.type==='tabs')showTabs(m);
-    if(m.type==='paused'){resetVideo();renderEpoch++;frame=null;pointer=null;canvas.hidden=true;empty.hidden=false;status.textContent=m.message;button.hidden=true}
+    if(m.type==='paused'){media.stop();resetVideo();renderEpoch++;frame=null;pointer=null;canvas.hidden=true;empty.hidden=false;status.textContent=m.message;button.hidden=true}
     if(m.type==='error'){if(m.fatal)streamError(m.error);else status.textContent=m.error}
   };
-  ws.onclose=()=>{resetVideo();renderEpoch++;frame=null;pointer=null;empty.hidden=false;status.textContent='连接已关闭 · 可重新连接';button.hidden=false;button.disabled=false;button.textContent='重新连接'};
+  ws.onclose=()=>{media.configure();resetVideo();renderEpoch++;frame=null;pointer=null;empty.hidden=false;status.textContent='连接已关闭 · 可重新连接';button.hidden=false;button.disabled=false;button.textContent='重新连接'};
   ws.onerror=()=>status.textContent='连接失败';
 }
 button.onclick=connect;

@@ -148,7 +148,7 @@ function connect() {
       if (ws && ws.readyState === 1) {
         const video = response.data?.frame?.video;
         if (video) {
-          const data = Uint8Array.from(atob(video.data), c => c.charCodeAt(0));
+          const data = Uint8Array.fromBase64 ? Uint8Array.fromBase64(video.data) : Uint8Array.from(atob(video.data), c => c.charCodeAt(0));
           const header = new TextEncoder().encode(JSON.stringify({ ...response, data: { frame: { ...response.data.frame, video: { ...video, data: undefined } } } }));
           const packet = new Uint8Array(4 + header.length + data.length);
           new DataView(packet.buffer).setUint32(0, header.length);

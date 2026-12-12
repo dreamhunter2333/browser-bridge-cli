@@ -59,6 +59,31 @@ restarts. For public networks, use HTTPS through a reverse proxy that preserves
 `/share/<hash>/` and its `stream`, `status`, and `stop` subpaths and supports
 WebSocket upgrades. HTTP Basic credentials need TLS on untrusted networks.
 
+## Optional audio and devices
+
+Media is off by default. Use the exact origin of the **source page** you trust to receive your devices. This is separate from the host app allowed to embed the viewer.
+
+```bash
+browser-bridge-cli share links --tab 123 --media-origin https://meet.example.com
+browser-bridge-cli share links --tab 123 --clear-media-origin
+```
+
+1. Open a viewer link, expand **音视频**, check the displayed origin and choose **连接音视频**. This connects without turning on either device.
+2. To listen, click **分享此标签页声音** in the source browser. Select the same tab and include tab audio in the browser prompt. A missing audio track or a tab that cannot be verified stops capture. Adjust volume, mute or select an available audio output on the viewer.
+3. To send a microphone or camera, enable each in the viewer and grant the browser request. Then open the device in the source app. The page and its scripts can use the media you send. Disconnect media to release all tracks. Switching shared tabs or navigating to another document requires a fresh connection. If Bridge heartbeats stop, both pages close media after 45 seconds without a heartbeat.
+
+Both `share start` and `share links` save this setting for the three returned links. Omission keeps the saved value. Changing or clearing it disconnects affected viewers. Use HTTPS or localhost on both ends and specify an exact origin without a path or wildcard. No new extension permissions are required. With the updated CLI and Bridge, audio and devices also work with the v0.1.12 extension in `server` resolution mode. Adaptive `client` sizing needs the newer extension.
+
+<details>
+<summary>App integration and limits</summary>
+
+- For an embedded viewer also configure `--embed-origin` and delegate only needed features, for example `allow="microphone; camera; autoplay; speaker-selection"` on the iframe. Browser support and site permissions determine the available outputs.
+- Bridge exchanges session descriptions. Audio and device tracks use direct WebRTC with no configured STUN or TURN server. Both peers need direct connectivity, for example on a LAN. A reverse proxy for the viewer alone cannot relay media. Video stays on the existing VP8 connection and can drift relative to audio.
+- The source uses the browser's share picker and Capture Handle to verify the tab. The picker also produces a video track for verification. Only audio is sent over this connection. This sets and then clears the page's capture handle, which can conflict with an app that manages its own handle.
+- Once media connects, the adapter routes new top-level `navigator.mediaDevices.getUserMedia` audio/video requests to viewer tracks until disconnect. Missing kinds reject with `NotFoundError`. Reopen the device after toggling it. Existing streams, cached API references, nested frames, specific device constraints and OS device lists are outside this adapter.
+
+</details>
+
 ## Viewer and capture
 
 - Browser mode (`links.browser`) has a searchable sidebar with collapse, resizing and a

@@ -64,6 +64,7 @@ async function startCapture(tabId, lease, viewport, zoom) {
     await ensureVideo();
   }
   lease.frame = null;
+  lease.lastImage = null;
   lease.encodedGeometry = null;
   lease.sequence = 0;
   if (viewport) {
@@ -124,15 +125,18 @@ async function captureFrames(params, lease) {
   const { sequence, metadata, viewportRevision } = frame;
   const { layout, captureId } = lease;
   const geometry = layout.width + ':' + layout.height;
+  const keyFrame = !!params.keyFrame || lease.encodedGeometry !== geometry;
+  if (!keyFrame && lease.lastImage === frame.data) return { frame: null };
   try {
     const video = await videoMessage({ operation: 'encode', id: lease.id, data: frame.data,
-      keyFrame: !!params.keyFrame || lease.encodedGeometry !== geometry, outputSize: lease.outputSize, layout });
+      keyFrame, outputSize: lease.outputSize, layout });
     if (!video || video.error) throw new Error(video?.error || 'Encoder unavailable');
     if (lease.layoutDirty || lease.captureId !== captureId) {
       lease.encodedGeometry = null;
       return { frame: null };
     }
     if (video.unchanged) return { frame: null };
+    lease.lastImage = frame.data;
     lease.encodedGeometry = geometry;
     // Browser controls can crop the captured height without changing innerHeight.
     const { sourceAspect, ...encoded } = video;
