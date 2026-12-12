@@ -14,6 +14,7 @@ Control your already-open Chrome or Edge from a terminal or AI agent. Reuse exis
 | Capture & export | Viewport, full-page, clipped and stitched long screenshots; height caps and sticky-header handling; PDF export. |
 | Network & cookies | Read/clear per-tab network logs and filter cookies by URL, domain or name. |
 | Live remote control | Fixed-tab, follow-active-tab and selectable-tab links; click, drag, scroll, text and Chinese IME; persistent links. |
+| [Optional audio and devices](docs/tab-sharing.md#optional-audio-and-devices) | Listen to tab audio, choose a speaker and send your microphone or camera to a trusted page. |
 | Advanced browser operations | Accessibility snapshots, form filling, waits, dialogs, uploads/downloads, native windows and CDP. |
 | Multiple browsers | Pair multiple Chrome/Edge instances, list clients and choose the active browser. |
 | Deployment & controls | Local or remote CLI/server/browser, one-time pairing, revocable tokens, site whitelist, idle shutdown and Linux systemd service. |

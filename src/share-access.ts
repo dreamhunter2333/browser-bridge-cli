@@ -2,17 +2,28 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { shareView } from './share-view.js';
 
+function exactOrigin(origin: unknown) {
+  if (typeof origin !== 'string') throw new Error('Expected an HTTP(S) origin');
+  const url = new URL(origin);
+  if (!['http:', 'https:'].includes(url.protocol) || url.origin !== origin || /[*;,]/.test(url.hostname)) {
+    throw new Error('Expected an exact HTTP(S) origin without paths or wildcards');
+  }
+  return url;
+}
+
 export function shareEmbedOrigins(value: unknown): string[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) throw new Error('Embed origins must be an array');
-  return [...new Set(value.map(origin => {
-    if (typeof origin !== 'string') throw new Error('Expected an HTTP(S) origin');
-    const url = new URL(origin);
-    if (!['http:', 'https:'].includes(url.protocol) || url.origin !== origin || /[*;,]/.test(url.hostname)) {
-      throw new Error('Embed origins must be exact HTTP(S) origins without paths or wildcards');
-    }
-    return url.origin;
-  }))];
+  return [...new Set(value.map(origin => exactOrigin(origin).origin))];
+}
+
+export function shareMediaOrigin(value: unknown) {
+  if (value === undefined || value === null) return;
+  const url = exactOrigin(value);
+  if (url.protocol !== 'https:' && !localShareHost(url.hostname) && url.hostname !== '[::1]') {
+    throw new Error('Media origin requires HTTPS or localhost');
+  }
+  return url.origin;
 }
 
 export function shareCsp(value?: unknown) {

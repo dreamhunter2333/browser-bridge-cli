@@ -13,11 +13,14 @@ export function registerShareCommands(program: Command) {
       .addOption(new Option('--resolution <mode>', 'Viewport authority (default: server; saved per share)').choices(['server', 'client']))
       .option('--embed-origin <origins...>', 'Allow iframe embedding by these exact HTTP(S) origins (saved per share)')
       .option('--clear-embed-origins', 'Remove saved iframe embedding origins')
+      .option('--media-origin <origin>', 'Enable optional media for one trusted HTTPS or localhost origin (saved per share)')
+      .option('--clear-media-origin', 'Disable media on these shares')
       .option('--username <name>', 'HTTP login username (required for non-local listeners)')
       .option('--password-env <variable>', 'Environment variable holding the login password', 'BROWSER_BRIDGE_SHARE_PASSWORD')
       .addHelpText('after', '\nOpen or bookmark the printed permanent URL; no fragment or saved browser credentials are required.\nSupports click, drag, scroll, direct typing and IME input.\nRequires WebCodecs VP8, the updated extension, and a localhost or HTTPS viewer.\nReturns three links: fixed current tab, follow active tab, and selectable browser tabs.\nStable URLs survive service restarts on the Bridge port; definitions survive server restarts.\nOther CLI commands can run during sharing without --keep-attached.\nExamples:\n  browser-bridge-cli share start\n  browser-bridge-cli share links --tab 123\n  browser-bridge-cli share status \'http://127.0.0.1:52853/share/HASH/\'\n  browser-bridge-cli share stop \'http://127.0.0.1:52853/share/HASH/\'')
       .action(async opts => {
         if (opts.clearEmbedOrigins && opts.embedOrigin) throw new Error('Use --embed-origin or --clear-embed-origins');
+        if (opts.clearMediaOrigin && opts.mediaOrigin !== undefined) throw new Error('Use --media-origin or --clear-media-origin');
         const password = process.env[opts.passwordEnv];
         if (opts.username && !password) throw new Error('Missing password environment variable');
         if (opts.tab !== undefined && (!Number.isSafeInteger(opts.tab) || opts.tab < 0)) throw new Error('Invalid tab ID');
@@ -26,6 +29,7 @@ export function registerShareCommands(program: Command) {
         if (!client) throw new Error('No matching connected extension client');
         const session = await request('share.' + action, {
           tabId: opts.tab, resolution: opts.resolution,
+          mediaOrigin: opts.clearMediaOrigin ? null : opts.mediaOrigin,
           embedOrigins: opts.clearEmbedOrigins ? [] : opts.embedOrigin,
           username: opts.username, password: opts.username ? password : undefined,
         }, client.id, AbortSignal.timeout(35000)) as { clientId: string; links: Record<string, { path: string }> };

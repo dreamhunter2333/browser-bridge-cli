@@ -5,7 +5,7 @@ import { webcrypto } from 'node:crypto';
 
 test('screencast coordinate changes start a new keyframe without making every frame a keyframe', async () => {
   const event = () => ({ addListener() {} });
-  let lastImage: string | undefined;
+  let encodes = 0;
   const context = createContext({
     console, crypto: webcrypto, TextEncoder, setTimeout() { return 1; }, clearTimeout() {},
     chrome: {
@@ -15,8 +15,7 @@ test('screencast coordinate changes start a new keyframe without making every fr
         onMessage: event(), lastError: null,
         async sendMessage(message: any) {
           if (message.operation !== 'encode') return {};
-          if (lastImage === message.data && !message.keyFrame) return { unchanged: true };
-          lastImage = message.data;
+          encodes++;
           return { type: message.keyFrame ? 'key' : 'delta', data: 'encoded', width: 100, height: 100 };
         },
       },
@@ -44,7 +43,10 @@ test('screencast coordinate changes start a new keyframe without making every fr
   expect((await frame(3, 101, 'third')).frame.video.type).toBe('delta');
   expect((await frame(4, 102, 'third')).frame.video.type).toBe('key');
   expect((await frame(5, 102, 'third')).frame).toBeNull();
+  expect(encodes).toBe(4);
   expect((await frame(6, 102, 'third', false, 120)).frame.video.type).toBe('key');
+  expect((await frame(7, 102, 'third', true, 120)).frame.video.type).toBe('key');
+  expect(encodes).toBe(6);
   context.stale = { tabId: 1, leaseId: lease.leaseId, method: 'Input.dispatchMouseEvent', captureId: 0 };
   const error = await runInContext("handleAction('cdp', stale).catch(e => e.message)", context);
   expect(error).toContain('Viewport changed');

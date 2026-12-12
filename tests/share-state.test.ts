@@ -222,3 +222,65 @@ for (const mode of [{ tabId: 1 }, { followActive: true }, { tabs: true }]) {
     }
   });
 }
+
+test('a replacement viewer gets a keyframe and media teardown precedes lease release', async () => {
+  const video = { data: Buffer.from([1]), codec: 'vp8', timestamp: 1, width: 100, height: 100 };
+  const events: string[] = [];
+  let unblock!: () => void;
+  const cleaning = new Promise<void>(resolve => { unblock = resolve; });
+  let finishFrame!: () => void;
+  const pendingFrame = new Promise<void>(resolve => { finishFrame = resolve; });
+  let sequence = 0;
+  const call = async (action: string, params: any = {}) => {
+    if (action === 'cdp.retain') return { tabId: 1, leaseId: 'lease' };
+    if (action === 'tabs.get') return { id: 1, url: 'https://one.test/' };
+    if (action === 'cdp.frames') {
+      if (params.start) return { video: true };
+      if (params.stop) return {};
+      if (++sequence === 2) { events.push('encoding'); await pendingFrame; }
+      return { frame: { sequence, metadata: { deviceWidth: 100 }, video: { ...video, type: params.keyFrame ? 'key' : 'delta' } } };
+    }
+    if (action === 'cdp' && params.params.awaitPromise) {
+      events.push('offer');
+      return { result: { value: 'answer' } };
+    }
+    if (action === 'cdp') {
+      events.push('cleaning');
+      await cleaning;
+      events.push('cleaned');
+    }
+    if (action === 'cdp.release') events.push('released');
+    return {};
+  };
+  const identity = shareIdentity('media-reconnect');
+  const session = await startShare(call, { ...identity, tabId: 1, mediaOrigin: 'https://one.test', host: '127.0.0.1', port: 0 });
+  const open = () => {
+    const socket = new WebSocket(`ws://127.0.0.1:${(session.server.address() as any).port}${identity.basePath}stream`);
+    const messages: any[] = [];
+    socket.on('message', (data: Buffer, binary) => messages.push(JSON.parse(binary ? data.subarray(4, 4 + data.readUInt32BE(0)).toString() : data.toString())));
+    socket.once('open', () => socket.send(JSON.stringify({ type: 'hello', video: true })));
+    return { socket, messages };
+  };
+  try {
+    const first = open();
+    await expect.poll(() => events).toContain('encoding');
+    first.socket.terminate();
+    await expect.poll(() => session.connected).toBe(false);
+    const second = open();
+    await expect.poll(() => session.connected).toBe(true);
+    finishFrame();
+    await expect.poll(() => second.messages.find(m => m.video)?.video.type).toBe('key');
+    for (const tabId of [2, 1]) {
+      second.socket.send(JSON.stringify({ type: 'media-offer', sdp: 'offer', tabId, request: tabId }));
+    }
+    await expect.poll(() => second.messages.filter(m => m.type === 'media-answer')).toEqual([
+      { type: 'media-answer', request: 2 }, { type: 'media-answer', request: 1, sdp: 'answer' },
+    ]);
+    second.socket.terminate();
+    await expect.poll(() => events).toContain('cleaning');
+    const stopped = session.stop();
+    unblock();
+    await stopped;
+    expect(events).toEqual(['encoding', 'offer', 'cleaning', 'cleaned', 'released']);
+  } finally { finishFrame(); unblock(); await session.stop(); }
+});

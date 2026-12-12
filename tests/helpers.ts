@@ -99,18 +99,20 @@ export async function generateCode(baseUrl: string, token: string): Promise<stri
   return (body.data as { code: string }).code;
 }
 
-export async function launchBrowserWithExtension(wsUrl: string, options: { viewport?: null } = {}): Promise<BrowserContext> {
+export async function launchBrowserWithExtension(wsUrl: string, { testTabAudio, ...options }: { viewport?: null; testTabAudio?: boolean } = {}): Promise<BrowserContext> {
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bb-chrome-'));
   const context = await chromium.launchPersistentContext(userDataDir, {
     channel: 'chromium',
     headless: true,
     downloadsPath: path.join(userDataDir, 'downloads'),
     ...options,
+    ignoreDefaultArgs: testTabAudio ? ['--mute-audio'] : undefined,
     args: [
       `--disable-extensions-except=${EXTENSION_PATH}`,
       `--load-extension=${EXTENSION_PATH}`,
       '--no-first-run',
       '--disable-gpu',
+      ...(testTabAudio ? ['--use-fake-device-for-media-stream', '--auto-accept-this-tab-capture', '--disable-audio-output-streams'] : []),
     ],
   });
   const close = context.close.bind(context);

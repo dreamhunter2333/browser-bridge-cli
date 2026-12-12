@@ -1,7 +1,8 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
-import { localShareHost, sendShareView, shareAccess, shareEmbedOrigins } from './share-access.js';
+import { localShareHost, sendShareView, shareAccess, shareEmbedOrigins, shareMediaOrigin } from './share-access.js';
+import { mediaOffer, mediaEvent } from './share-media.js';
 import { readViewport, frameLayout, pointerCoordinate } from './share-geometry.js';
 
 export type BridgeCall = (action: string, params?: Record<string, unknown>) => Promise<any>;
@@ -12,9 +13,10 @@ export function shareIdentity(identity: string) {
   return { basePath: '/share/' + createHash('sha256').update(identity).digest('hex').slice(0, 24) + '/' };
 }
 
-export async function startShare(call: BridgeCall, opts: { tabId?: number; followActive?: boolean; tabs?: boolean; resolution?: 'server' | 'client'; embedOrigins?: string[]; username?: string; password?: string; authHash?: string; server?: Server; onStop?: () => void; basePath: string; host: string; port: number }) {
+export async function startShare(call: BridgeCall, opts: { tabId?: number; followActive?: boolean; tabs?: boolean; resolution?: 'server' | 'client'; embedOrigins?: string[]; mediaOrigin?: string; username?: string; password?: string; authHash?: string; server?: Server; onStop?: () => void; basePath: string; host: string; port: number }) {
   let resolution = opts.resolution ?? 'server';
   const origins = shareEmbedOrigins(opts.embedOrigins);
+  const mediaOrigin = shareMediaOrigin(opts.mediaOrigin);
   let viewport: ReturnType<typeof readViewport> | undefined;
   let resizePending = false;
   function invalidateViewport() {
@@ -26,7 +28,7 @@ export async function startShare(call: BridgeCall, opts: { tabId?: number; follo
     if (mode === resolution) return;
     resolution = mode;
     invalidateViewport();
-    if (controller?.readyState === WebSocket.OPEN) controller.send(JSON.stringify({ type: 'config', resolution }));
+    if (controller?.readyState === WebSocket.OPEN) controller.send(JSON.stringify({ type: 'config', resolution, mediaOrigin }));
   }
   const { basePath } = opts;
   const localOnly = localShareHost(opts.host);
@@ -62,10 +64,51 @@ export async function startShare(call: BridgeCall, opts: { tabId?: number; follo
     for (const ws of sockets) {
       if (!alive.delete(ws)) { ws.terminate(); continue; }
       ws.ping();
+      if (ws === controller && media?.started && ws.readyState === WebSocket.OPEN) {
+        const session = media;
+        void cdp('Runtime.evaluate', { expression: mediaEvent(session.id, 'alive'), returnByValue: true })
+          .catch(() => { if (session === media) void stopMedia(); });
+        ws.send(JSON.stringify({ type: 'media-alive' }));
+      }
     }
   }, 15000);
   const cdp = (method: string, params: Record<string, unknown>, captureId?: number) =>
     call('cdp', { tabId, method, params, keepAttached: true, leaseId, captureId });
+  let media: { id: string; started: boolean } | undefined;
+  let mediaCleanup = Promise.resolve();
+  function stopMedia() {
+    const session = media;
+    media = undefined;
+    if (!session?.started) return mediaCleanup;
+    mediaCleanup = cdp('Runtime.evaluate', { expression: mediaEvent(session.id, 'stop') }).then(() => {}, () => {});
+    return mediaCleanup;
+  }
+  async function connectMedia(ws: WebSocket, message: any) {
+    const reject = () => {
+      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'media-answer', request: message.request }));
+    };
+    if (!mediaOrigin || media || !acquired || switching || !Number.isSafeInteger(message.tabId) || message.tabId !== tabId) return reject();
+    const session = { id: randomUUID(), started: false };
+    media = session;
+    try {
+      await mediaCleanup;
+      if (media !== session || controller !== ws || closed || switching) return;
+      const target = opts.followActive ? await call('tabs.current') : await call('tabs.get', { tabId });
+      if (media !== session || closed || switching) return;
+      if (target.id !== tabId || new URL(target.url).origin !== mediaOrigin) throw Error();
+      const expression = mediaOffer(mediaOrigin, session.id, message.sdp);
+      session.started = true;
+      const answer = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+      if (media !== session || controller !== ws || closed || switching) return;
+      const sdp = answer?.result?.value;
+      if (typeof sdp !== 'string' || sdp.length > 32768) throw Error();
+      ws.send(JSON.stringify({ type: 'media-answer', request: message.request, sdp }));
+    } catch {
+      if (media !== session) return;
+      reject();
+      await stopMedia();
+    }
+  }
   const handleRequest = (req: IncomingMessage, res: ServerResponse) => {
     res.setHeader('Cache-Control', 'no-store');
     const permission = access(req);
@@ -79,7 +122,7 @@ export async function startShare(call: BridgeCall, opts: { tabId?: number; follo
     }
     res.setHeader('Content-Type', 'application/json');
     if (req.method === 'GET' && req.url === basePath + 'status') {
-      res.end(JSON.stringify({ tabId: tabId ?? null, mode: opts.tabs ? 'browser' : opts.followActive ? 'active' : 'tab', resolution, paused, transport: 'vp8', connected: !!controller, capturing: acquired, attached: acquired, running: !closed, defined: true, idleExpiresAt: viewerIdleExpiresAt }));
+      res.end(JSON.stringify({ tabId: tabId ?? null, mode: opts.tabs ? 'browser' : opts.followActive ? 'active' : 'tab', resolution, mediaOrigin, paused, transport: 'vp8', connected: !!controller, capturing: acquired, attached: acquired, running: !closed, defined: true, idleExpiresAt: viewerIdleExpiresAt }));
       return;
     }
     if (req.method === 'POST' && req.url === basePath + 'stop') {
@@ -172,7 +215,7 @@ export async function startShare(call: BridgeCall, opts: { tabId?: number; follo
           clearTimeout(viewerIdleTimer);
           clearTimeout(timeout); controller = ws; delivered = latest; tabsPayload = ""; lastTabsAt = 0;
           if (resolution === 'client') invalidateViewport();
-          ws.send(JSON.stringify({ type: 'config', resolution }));
+          ws.send(JSON.stringify({ type: 'config', resolution, mediaOrigin }));
           if (paused) ws.send(JSON.stringify({ type: 'paused', message: paused }));
           return;
         }
@@ -186,6 +229,12 @@ export async function startShare(call: BridgeCall, opts: { tabId?: number; follo
         if (m.type === 'select-tab' && opts.tabs && !closed) {
           if (!Number.isSafeInteger(m.tabId) || !tabList.some(t => t.id === m.tabId)) throw new Error('Unknown tab');
           requestedTab = m.tabId; switching = true;
+          return;
+        }
+        if (m.type === 'media-stop') { void stopMedia(); return; }
+        if (m.type === 'media-offer' && !closed) {
+          if (typeof m.sdp !== 'string' || !Number.isSafeInteger(m.request)) throw Error();
+          void connectMedia(ws, m);
           return;
         }
         if (m.type !== 'input' || closed) return;
@@ -208,6 +257,10 @@ export async function startShare(call: BridgeCall, opts: { tabId?: number; follo
       clearTimeout(timeout); sockets.delete(ws); alive.delete(ws);
       if (controller !== ws) return;
       controller = undefined;
+      generation++;
+      latest = delivered = undefined;
+      pendingMotion = undefined;
+      void stopMedia();
       armViewerIdle(controllerLastAlive);
       inputQueue = inputQueue.then(release).catch(() => {});
     });
@@ -220,6 +273,7 @@ export async function startShare(call: BridgeCall, opts: { tabId?: number; follo
     clearTimeout(viewerIdleTimer);
     viewerIdleExpiresAt = null;
     stopPromise = (async () => {
+      void stopMedia();
       for (const ws of sockets) ws.terminate();
       const cancelling = acquired ? call('cdp.frames', { tabId, leaseId, stop: true }).catch(() => {}) : Promise.resolve();
       await poll;
@@ -233,8 +287,10 @@ export async function startShare(call: BridgeCall, opts: { tabId?: number; follo
     return stopPromise;
   }
   async function releaseCapture() {
+    await stopMedia();
     await inputQueue;
     await release().catch(() => {});
+    latest = delivered = undefined;
     if (!acquired) return;
     const releasedTab = tabId;
     const releasedLease = leaseId;
@@ -282,6 +338,7 @@ export async function startShare(call: BridgeCall, opts: { tabId?: number; follo
           await new Promise(resolve => setTimeout(resolve, 100));
           continue;
         }
+        const started = performance.now();
         if (!dynamic && !acquired) {
           sequence = 0;
           await selectTab(opts.tabId!);
@@ -347,8 +404,8 @@ export async function startShare(call: BridgeCall, opts: { tabId?: number; follo
           await new Promise(resolve => setTimeout(resolve, 250));
           continue;
         }
+        if (epoch !== generation || resizePending) continue;
         if (frame) {
-          if (epoch !== generation || resizePending) continue;
           sequence = frame.sequence;
           if (resolution === 'client' && frame.viewportRevision !== viewport?.revision) {
             forceKey = true;
@@ -357,10 +414,10 @@ export async function startShare(call: BridgeCall, opts: { tabId?: number; follo
           const { width, height } = frameLayout(frame);
           if (latest && (latest.captureId !== frame.captureId || latest.width !== width || latest.height !== height)) {
             latest = undefined;
-            generation++;
+            const nextGeneration = ++generation;
             await inputQueue;
             await release();
-            if (resizePending || closed) continue;
+            if (resizePending || closed || generation !== nextGeneration) continue;
           }
           latest = { type: 'frame', tabId: tabId!, video: frame.video, width, height, captureId: frame.captureId,
             geometry: `${generation}:${tabId}:${width}:${height}`, ...(resolution === 'client' ? { viewportRevision: viewport?.revision } : {}) };
@@ -373,7 +430,8 @@ export async function startShare(call: BridgeCall, opts: { tabId?: number; follo
           forceKey = false;
           delivered = latest;
         }
-        await new Promise(resolve => setTimeout(resolve, 67));
+        const remaining = 1000 / 15 - (performance.now() - started);
+        if (remaining > 0) await new Promise(resolve => setTimeout(resolve, Math.ceil(remaining)));
       }
     })();
     void poll.catch(e => {

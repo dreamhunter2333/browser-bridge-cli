@@ -41,6 +41,31 @@ browser-bridge-cli share status 'http://bridge-host:52853/share/HASH/' --usernam
 
 浏览器通过标准 HTTP Basic 登录，WebSocket 使用相同认证。默认密码变量名为 `BROWSER_BRIDGE_SHARE_PASSWORD`，可用 `--password-env` 更改；回环监听也可主动配置登录保护，设置会跨重启保存。凭据不放入 URL；不可信网络使用 HTTPS，反向代理需保留分享路径及 `stream`／`status`／`stop` 子路径并支持 WebSocket。
 
+## 可选音视频
+
+默认关闭。请指定你信任并愿意向其发送设备数据的**源网页**的准确来源。嵌入观看页的 APP 来源由另一个参数单独控制。
+
+```bash
+browser-bridge-cli share links --tab 123 --media-origin https://meet.example.com
+browser-bridge-cli share links --tab 123 --clear-media-origin
+```
+
+1. 打开观看链接，展开「音视频」，确认显示的网页来源后点击「连接音视频」。连接时麦克风和摄像头均保持关闭。
+2. 收听网页声音时，在源浏览器点击「分享此标签页声音」，在浏览器弹窗选择同一个标签页并勾选标签页音频。无法验证来源或没有音轨时会停止采集。在观看端可调音量、静音或选择可用的音频输出设备。
+3. 发送麦克风或摄像头时，在观看端逐项开启并完成浏览器授权，再在源网页中打开对应设备。该网页及其脚本可以使用你发送的音视频。断开音视频会释放所有轨道。切换共享标签或跳转到新文档后需要重新连接。若连续 45 秒未收到 Bridge 心跳，两端会关闭音视频。
+
+`share start` 和 `share links` 都会为返回的三个链接保存设置。省略参数会沿用已保存的值，修改或清除时会断开受影响的观看端。两端请使用 HTTPS 或 localhost，来源不能带路径或通配符。无需新增扩展权限。升级 CLI 和 Bridge 后，v0.1.12 扩展在 `server` 分辨率模式下也能使用音视频。自适应 `client` 模式仍需新版扩展。
+
+<details>
+<summary>APP 集成与限制</summary>
+
+- 嵌入观看页还需设置 `--embed-origin`，并在 iframe 按需添加 `allow="microphone; camera; autoplay; speaker-selection"`。可用的输出设备取决于浏览器支持和网站授权。
+- Bridge 交换连接信息，声音和设备轨道通过 WebRTC 直连，未配置 STUN 或 TURN 服务器。两端需能直接连通，例如在同一局域网。只代理观看页无法中转媒体。画面继续使用原有 VP8 链路，音画可能存在时差。
+- 源浏览器通过原生分享选择器和 Capture Handle 核对标签页。选择器会同时生成用于验证的视频轨道，这条连接只发送标签页声音。分享会设置并在结束时清空页面的 Capture Handle，可能与自行管理该配置的应用冲突。
+- 音视频连接成功后，适配器会将顶层网页后续的 `navigator.mediaDevices.getUserMedia` 音视频请求转到观看端轨道，直到断开。请求未开启的设备会得到 `NotFoundError`。设备重新开启后请在网页中重新获取。已有媒体流、缓存过的接口、嵌套 iframe、指定设备约束和系统设备列表不在适配范围内。
+
+</details>
+
 ## 观看与采集
 
 - 可切换模式提供搜索、折叠、调宽的侧栏和顶部标签布局，过滤内部页、白名单拦截页和观看页。手动选择会激活源标签，外部激活不会替换手动选择；关闭所选标签后选择其他可用页面。
