@@ -44,11 +44,57 @@ function showTabs(m){
 let renderEpoch=0;
 let ws,frame=null,pointer=null;
 let resolution='server',viewportRevision=0,viewerViewport=null,resizeTimer,viewportDirty=false;
-function viewport(){const area=canvas.parentElement;const width=Math.round(area.clientWidth),height=Math.round(area.clientHeight);if(!width||!height)return null;return{width,height,deviceScaleFactor:Math.min(devicePixelRatio||1,2,8192/width,8192/height,Math.sqrt(33554432/(width*height))),revision:viewportRevision}}
-function syncViewport(){const next=viewport();if(!next||ws?.readyState!==1)return;const changed=!viewerViewport||next.width!==viewerViewport.width||next.height!==viewerViewport.height||next.deviceScaleFactor!==viewerViewport.deviceScaleFactor;if(!changed&&!viewportDirty)return;release();releaseKeys();next.revision=++viewportRevision;viewerViewport=next;viewportDirty=false;if(resolution==='client'){frame=null;pointer=null}ws.send(JSON.stringify({type:'viewport',viewport:next}))}
-function resized(){fit();const next=viewport();if(!next||!viewerViewport||next.width===viewerViewport.width&&next.height===viewerViewport.height&&next.deviceScaleFactor===viewerViewport.deviceScaleFactor&&!viewportDirty)return;if(resolution==='client'){release();releaseKeys();frame=null;pointer=null;viewportDirty=true}clearTimeout(resizeTimer);resizeTimer=setTimeout(syncViewport,100)}
-function fit(){if(!frame)return;const area=canvas.parentElement;const style=getComputedStyle(area);const width=area.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight),height=area.clientHeight-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom);const scale=Math.min(width/canvas.width,height/canvas.height);canvas.style.width=canvas.width*scale+'px';canvas.style.height=canvas.height*scale+'px'}
-new ResizeObserver(resized).observe(canvas.parentElement);
+const area=canvas.parentElement;
+function viewport(){
+  const width=area.clientWidth,height=area.clientHeight;
+  if(!width||!height)return null;
+  const deviceScaleFactor=Math.min(devicePixelRatio||1,2,8192/width,8192/height,Math.sqrt(33554432/(width*height)));
+  return {width,height,deviceScaleFactor,revision:viewportRevision};
+}
+function changed(next){
+  return !viewerViewport||next.width!==viewerViewport.width||next.height!==viewerViewport.height
+    ||next.deviceScaleFactor!==viewerViewport.deviceScaleFactor;
+}
+function syncViewport(){
+  const next=viewport();
+  if(!next||ws?.readyState!==1||(!changed(next)&&!viewportDirty))return;
+  next.revision=++viewportRevision;
+  viewerViewport=next;
+  viewportDirty=false;
+  ws.send(JSON.stringify({type:'viewport',viewport:next}));
+}
+function resized(){
+  const next=viewport();
+  if(!ws){
+    if(next)connect();
+    return;
+  }
+  fit();
+  if(ws.readyState!==1||!viewerViewport)return;
+  if(next&&!changed(next)&&!viewportDirty)return;
+  if(resolution==='client'&&!viewportDirty){
+    release();
+    releaseKeys();
+    frame=null;
+    viewportDirty=true;
+  }
+  clearTimeout(resizeTimer);
+  if(next)resizeTimer=setTimeout(syncViewport,100);
+}
+function fit(){
+  if(!frame)return;
+  const scale=Math.min(area.clientWidth/canvas.width,area.clientHeight/canvas.height);
+  canvas.style.width=canvas.width*scale+'px';
+  canvas.style.height=canvas.height*scale+'px';
+}
+function observeDensity(){
+  matchMedia('(resolution: '+devicePixelRatio+'dppx)').addEventListener('change',()=>{
+    observeDensity();
+    resized();
+  },{once:true});
+}
+observeDensity();
+new ResizeObserver(resized).observe(area);
 window.addEventListener('resize',resized);
 function point(e){const r=canvas.getBoundingClientRect();return{x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))}}
 function send(input){if(ws?.readyState===1&&frame&&(resolution!=='client'||!viewportDirty&&frame.viewportRevision===viewerViewport?.revision))ws.send(JSON.stringify({type:'input',geometry:frame.geometry,...input}))}
@@ -61,6 +107,7 @@ function decodeVideo(packet){
     const m=JSON.parse(new TextDecoder().decode(new Uint8Array(packet,4,size))),v=m.video;
     if(resolution==='client'&&m.viewportRevision!==viewerViewport?.revision)return;
     if(!decoder||videoGeometry!==m.geometry){
+      pointer=null;keys.clear();frame=null;
       resetVideo();if(v.type!=='key')throw Error('Missing keyframe');videoGeometry=m.geometry;
       const epoch=renderEpoch;
       decoder=new VideoDecoder({output(image){try{const meta=videoFrames.get(image.timestamp);videoFrames.delete(image.timestamp);if(!meta||epoch!==renderEpoch||(resolution==='client'&&(viewportDirty||meta.viewportRevision!==viewerViewport?.revision)))return;canvas.width=image.displayWidth;canvas.height=image.displayHeight;ctx.drawImage(image,0,0);frame=meta;canvas.hidden=false;empty.hidden=true;button.hidden=false;status.textContent='● 已连接 · VP8';canvas.dataset.transport='vp8';fit()}finally{image.close()}},error:error=>streamError('串流解码失败：'+error.message)});
@@ -71,11 +118,20 @@ function decodeVideo(packet){
   }catch(error){streamError('串流解码失败：'+error.message)}
 }
 async function connect(){
+  if(button.disabled||!viewport())return;
   button.disabled=true;status.textContent='连接中';let video=false;
   try{video=typeof VideoDecoder!=='undefined'&&(await VideoDecoder.isConfigSupported({codec:'vp8'})).supported}catch{}
   if(!video){status.textContent='此浏览器不支持 WebCodecs VP8，请使用 localhost 或 HTTPS';button.disabled=false;return}
   ws=new WebSocket(location.protocol.replace('http','ws')+'//'+location.host+location.pathname+'stream');ws.binaryType='arraybuffer';
-  ws.onopen=()=>{viewportDirty=false;viewerViewport=viewport();ws.send(JSON.stringify({type:'hello',video,viewport:viewerViewport}))};
+  ws.onopen=()=>{
+    viewerViewport=viewport();
+    if(!viewerViewport){
+      ws.onclose=null;ws.close();ws=null;button.disabled=false;
+      return;
+    }
+    viewportDirty=false;
+    ws.send(JSON.stringify({type:'hello',video,viewport:viewerViewport}));
+  };
   ws.onmessage=e=>{
     if(e.data instanceof ArrayBuffer){decodeVideo(e.data);return}
     const m=JSON.parse(e.data);
@@ -113,5 +169,4 @@ function releaseKeys(){keys.clear();send({event:'release'})}
 keyboard.addEventListener('blur',releaseKeys);
 window.addEventListener('blur',releaseKeys);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseKeys()});
-connect();
 </script></html>`;

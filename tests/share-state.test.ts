@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { WebSocket } from 'ws';
-import { SHARE_CHANNEL_IDLE_TIMEOUT, shareIdentity, startShare, shareAccess } from '../src/share';
+import { SHARE_CHANNEL_IDLE_TIMEOUT, shareIdentity, startShare } from '../src/share';
+import { shareAccess } from '../src/share-access';
 
 test('stable share identity, active switching and stale input isolation', async () => {
   let active = { id: 1, url: 'https://one.test' };

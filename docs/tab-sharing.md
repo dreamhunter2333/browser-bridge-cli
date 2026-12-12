@@ -131,6 +131,12 @@ area**, including sidebar/top-bar layout changes. Window and panel resizes are
 coalesced; input is paused until a frame for the new viewport arrives. Held keys
 and mouse buttons are released before resizing. Old frame input is discarded.
 
+Both modes preserve the source tab’s page zoom. In `client` mode the extension
+compensates for zoom changes while sharing. Chrome rounds the emulated dimensions
+to whole device-independent pixels, so the source CSS size can differ slightly
+from the panel size. Input follows the actual visible area of the captured page.
+Reload the updated extension to use zoom compensation.
+
 The option applies to all three links returned by that command and switches live
 connections without changing their URLs. It is saved per share; omitting it keeps
 the saved mode. Status and returned links expose `resolution`. Disconnecting,
@@ -161,7 +167,8 @@ browser-bridge-cli share links --tab 123 --clear-embed-origins
 </div>
 ```
 
-The parent must provide a definite panel height. No parent JavaScript or resize
+The parent must provide a definite panel height. A panel that starts at zero
+width or height connects automatically once both dimensions are positive. No parent JavaScript or resize
 messages are needed: the viewer observes its own content area. Embedding is
 blocked by default through CSP `frame-ancestors`; `--embed-origin` accepts one or
 more exact HTTP(S) origins, without paths or wildcards. All ancestor frames must

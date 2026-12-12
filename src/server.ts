@@ -5,8 +5,8 @@ import * as os from 'node:os';
 import { WebSocketServer, WebSocket } from 'ws';
 import { randomUUID, randomInt, createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
-import { startShare, shareIdentity, localShareHost, shareAccess, shareCsp, shareEmbedOrigins } from './share.js';
-import { shareView } from './share-view.js';
+import { startShare, shareIdentity } from './share.js';
+import { localShareHost, shareAccess, sendShareView, shareEmbedOrigins } from './share-access.js';
 
 // --- CLI args ---
 
@@ -20,8 +20,11 @@ const { values: args } = parseArgs({
   strict: false,
 });
 
-const HOST = args.host!;
-const PORT = parseInt(args.port!, 10);
+if (typeof args.host !== 'string' || typeof args.port !== 'string' || typeof args.token === 'boolean') {
+  throw new Error('Expected values for --host, --port and --token');
+}
+const HOST = args.host;
+const PORT = parseInt(args.port, 10);
 
 // --- State dir (~/.browser-bridge/) ---
 
@@ -228,7 +231,10 @@ const liveShares = new Map<string, Awaited<ReturnType<typeof startShare>>>();
 const startingShares = new Map<string, Promise<Awaited<ReturnType<typeof startShare>>>>();
 try {
   for (const definition of JSON.parse(fs.readFileSync(sharesFile, 'utf8'))) {
-    if (/^\/share\/[a-f0-9]{24}\/$/.test(definition.basePath)) shareDefinitions.set(definition.basePath, definition);
+    if (!/^\/share\/[a-f0-9]{24}\/$/.test(definition.basePath)) continue;
+    try { definition.embedOrigins = shareEmbedOrigins(definition.embedOrigins); }
+    catch { definition.embedOrigins = []; }
+    shareDefinitions.set(definition.basePath, definition);
   }
 } catch {}
 function saveShares() { fs.writeFileSync(sharesFile, JSON.stringify([...shareDefinitions.values()]), { mode: 0o600 }); }
@@ -270,12 +276,7 @@ const server = http.createServer(async (req, res) => {
       sendJson(res, 200, { stopped: true }); return;
     }
     if (req.method === 'GET' && req.url === definition.basePath) {
-      res.setHeader('Cache-Control', 'no-store');
-      res.setHeader('Referrer-Policy', 'no-referrer');
-      res.setHeader('X-Content-Type-Options', 'nosniff');
-      res.setHeader('Content-Type', 'text/html; charset=utf-8');
-      res.setHeader('Content-Security-Policy', shareCsp(shareEmbedOrigins(definition.embedOrigins)));
-      res.end(shareView);
+      sendShareView(res, definition.embedOrigins);
       return;
     }
     if (req.method === 'GET' && req.url === definition.basePath + 'status') {

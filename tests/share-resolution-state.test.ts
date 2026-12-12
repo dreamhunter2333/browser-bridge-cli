@@ -1,13 +1,25 @@
 import { test, expect } from '@playwright/test';
 import { WebSocket } from 'ws';
-import { shareIdentity, startShare, shareEmbedOrigins, shareCsp } from '../src/share';
+import { shareIdentity, startShare } from '../src/share';
+import { frameLayout, pointerCoordinate } from '../src/share-geometry';
+import { shareEmbedOrigins, shareCsp } from '../src/share-access';
 
 test('embedding requires exact HTTP(S) origins and defaults to blocked', () => {
   expect(shareCsp()).toContain("frame-ancestors 'none'");
   expect(shareEmbedOrigins(['https://app.example', 'https://app.example'])).toEqual(['https://app.example']);
-  for (const origin of ['https://app.example/path', 'https://app.example; script-src *', '*', 'null', 'file:///app', 'https://user:password@app.example']) {
+  for (const origin of ['https://*', 'https://*.example.com', 'http://*.example.com:8080', 'https://app.example/path', 'https://app.example; script-src *', '*', 'null', 'file:///app', 'https://user:password@app.example']) {
     expect(() => shareEmbedOrigins([origin])).toThrow();
+    expect(() => shareCsp([origin])).toThrow();
   }
+});
+
+test('coordinates use visible CSS dimensions independently of video pixels and device zoom', () => {
+  const frame = { metadata: { deviceWidth: 1125 }, layout: { width: 900, height: 650 }, video: { width: 1800, height: 1300 } };
+  expect(frameLayout(frame)).toEqual(frame.layout);
+  expect(pointerCoordinate(0.75, frameLayout(frame).width)).toBe(675);
+  expect(pointerCoordinate(1, 1)).toBe(0);
+  for (const n of [-0.1, 1.01, Infinity, NaN]) expect(() => pointerCoordinate(n, 100)).toThrow();
+  expect(() => frameLayout({ ...frame, layout: { width: 0, height: 650 } })).toThrow();
 });
 
 test('viewport revisions discard stale input, release held controls and survive reconnect and mode changes', async () => {

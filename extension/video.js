@@ -19,7 +19,14 @@ async function videoRequest(message) {
   const bytes = Uint8Array.from(atob(message.data), c => c.charCodeAt(0));
   let bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
   try {
-    if (message.outputSize && Math.abs(bitmap.height - bitmap.width * message.outputSize.height / message.outputSize.width) > 2) return { unchanged: true };
+    if (message.outputSize && message.layout) {
+      const { width, height } = message.layout;
+      // Both the DIP viewport and the captured bitmap can round each edge.
+      if (Math.abs(bitmap.height * width - bitmap.width * height) > 2 * (width + height + bitmap.width + bitmap.height)) {
+        return { unchanged: true };
+      }
+    }
+    const sourceAspect = bitmap.height / bitmap.width;
     const scale = Math.min(1, 1920 / bitmap.width, 1080 / bitmap.height);
     const width = message.outputSize?.width ?? Math.max(1, Math.floor(bitmap.width * scale));
     const height = message.outputSize?.height ?? Math.max(1, Math.floor(bitmap.height * scale));
@@ -49,14 +56,15 @@ async function videoRequest(message) {
     }
     if (state.error) throw state.error;
     const frame = new VideoFrame(bitmap, { timestamp: state.count * 66667 });
-    try { state.encoder.encode(frame, { keyFrame: !!message.keyFrame || state.count % 60 === 0 }); }
+    try { state.encoder.encode(frame, { keyFrame: !!message.keyFrame || state.count % 60 === 0 || (!message.outputSize && state.sourceAspect !== sourceAspect) }); }
     finally { frame.close(); }
     await state.encoder.flush();
     if (state.error) throw state.error;
     if (state.chunks.length !== 1) throw new Error('Unexpected encoded frame count');
     state.count++;
     state.lastImage = message.data;
-    return { ...state.chunks.shift(), codec: 'vp8', width: bitmap.width, height: bitmap.height };
+    state.sourceAspect = sourceAspect;
+    return { ...state.chunks.shift(), codec: 'vp8', width: bitmap.width, height: bitmap.height, sourceAspect };
   } finally { bitmap.close(); }
 }
 

@@ -28,7 +28,10 @@ The extension's DOM cursor is click-through, uses a closed shadow root and a man
 | `src/groups.ts` | Group command registration, browser pinning and metadata enrichment. |
 | `src/client.ts` | Configuration, local auto-start and authenticated HTTP calls. |
 | `src/server.ts` | HTTP API, pairing, client routing and WebSocket broker. |
-| `src/share.ts`, `src/share-view.ts` | Share lifecycle, authentication, transport and viewer. |
+| `src/share-cli.ts`, `src/share.ts` | Share commands, live sessions, transport and input. |
+| `src/share-access.ts`, `src/share-geometry.ts` | Authentication, iframe policy, viewport validation and pointer coordinates. |
+| `src/share-view.ts` | Viewer layout, decoding and input events. |
+| `extension/capture.js` | Tab zoom, viewport emulation, frame capture and layout changes. |
 | `extension/background.js` | Browser APIs, CDP, whitelist, cursor, debugger/capture leases. |
 | `extension/popup.html`, `extension/popup.js` | Pairing, enable/disable, whitelist and settings. |
 | `extension/video.html`, `extension/video.js` | Offscreen video encoding. |

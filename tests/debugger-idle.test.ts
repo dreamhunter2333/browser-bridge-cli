@@ -14,7 +14,7 @@ test('debugger idle timeout refreshes on commands and live capture', async () =>
     chrome: {
       storage: { local: { get(_keys: any, cb: any) { cb({ enabled: false }); } } },
       alarms: { onAlarm: event() }, runtime: { onMessage: event(), lastError: null },
-      tabs: { onRemoved: event(), async get(id: number) { return { id, url: 'https://test.example' }; } },
+      tabs: { onZoomChange: event(), onRemoved: event(), async get(id: number) { return { id, url: 'https://test.example' }; } },
       debugger: {
         onEvent: event(), onDetach: event(),
         attach(_target: any, _version: any, cb: any) { attached = true; cb(); },
@@ -23,6 +23,7 @@ test('debugger idle timeout refreshes on commands and live capture', async () =>
       },
     },
   });
+  context.importScripts = (file: string) => runInContext(readFileSync('extension/' + file, 'utf8'), context);
   runInContext(readFileSync('extension/background.js', 'utf8'), context);
   const call = (action: string, params: any) => {
     context.action = action; context.params = params;

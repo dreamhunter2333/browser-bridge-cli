@@ -28,7 +28,10 @@ DOM 操作光标不拦截输入，通过 closed shadow root 和 manual popover �
 | `src/groups.ts` | 分组命令注册、浏览器固定及元信息补充。 |
 | `src/client.ts` | 配置、本地自动启动、带认证的 HTTP 请求。 |
 | `src/server.ts` | HTTP API、配对、客户端路由和 WebSocket broker。 |
-| `src/share.ts`、`src/share-view.ts` | 分享生命周期、认证、传输及观看页。 |
+| `src/share-cli.ts`、`src/share.ts` | 分享命令、会话、传输及输入。 |
+| `src/share-access.ts`、`src/share-geometry.ts` | 认证、iframe 策略、视口校验和指针坐标换算。 |
+| `src/share-view.ts` | 观看页布局、视频解码和输入事件。 |
+| `extension/capture.js` | 标签页缩放、视口模拟、画面采集和布局变化。 |
 | `extension/background.js` | 浏览器 API、CDP、白名单、光标、调试器／采集 lease。 |
 | `extension/popup.html`、`extension/popup.js` | 配对、开关、白名单及设置。 |
 | `extension/video.html`、`extension/video.js` | Offscreen 视频编码。 |

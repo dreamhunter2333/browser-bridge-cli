@@ -37,7 +37,9 @@ git tag v<version>
 - `src/groups.ts` — tab group commands, browser pinning, metadata and membership.
 - `src/client.ts` — CLI config resolution, local server auto-start, HTTP request helpers.
 - `src/server.ts` — HTTP API, WebSocket broker, pairing, auth, active client routing.
-- `src/share.ts` / `src/share-view.ts` — live sharing lifecycle, authentication and viewer.
+- `src/share-cli.ts` / `src/share.ts` / `src/share-view.ts` — share commands, live sessions and viewer.
+- `src/share-access.ts` / `src/share-geometry.ts` — share authentication, embedding rules and input coordinates.
+- `extension/capture.js` — zoom compensation, viewport emulation and frame capture.
 - `extension/background.js` — MV3 service worker, WebSocket client, Chrome APIs and CDP dispatch.
 - `extension/popup.html` / `extension/popup.js` — popup UI for enable/disable, pairing, whitelist, settings.
 - `extension/video.html` / `extension/video.js` — offscreen VP8 encoding.
