@@ -9,7 +9,8 @@
     "debugger",
     "storage",
     "alarms",
-    "offscreen"
+    "offscreen",
+    "downloads"
   ],
   "background": {
     "service_worker": "background.js"

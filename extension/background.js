@@ -1,3 +1,5 @@
+importScripts('capture.js');
+
 const DEFAULT_WS_URL = 'ws://127.0.0.1:52853/ext';
 const KEEPALIVE_ALARM = 'keepalive';
 const RECONNECT_ALARM = 'reconnect';
@@ -58,8 +60,14 @@ function matchPattern(pattern, url) {
 
 async function checkWhitelist(action, params) {
   if (!whitelistEnabled) return;
+  if (action === 'downloads.start') {
+    if (!whitelist.some(pattern => matchPattern(pattern, params.url))) throw new Error('Download blocked by whitelist');
+    return;
+  }
   let tabIds;
-  if (action === 'tabs.group' || action === 'tabs.ungroup') {
+  if (action === 'windows.update' || action === 'windows.close') {
+    tabIds = (await chrome.tabs.query({ windowId: params.windowId })).map(tab => tab.id);
+  } else if (action === 'tabs.group' || action === 'tabs.ungroup') {
     tabIds = Array.isArray(params.tabIds) ? params.tabIds : [params.tabIds];
     if (action === 'tabs.group' && params.groupId != null) {
       tabIds = [...tabIds, ...(await chrome.tabs.query({ groupId: params.groupId })).map(tab => tab.id)];
@@ -318,6 +326,11 @@ function newCdpEventStream() {
   return { id: crypto.randomUUID(), cursor: 0, droppedThrough: 0, bytes: 0, events: [], detached: null };
 }
 
+chrome.tabs.onZoomChange.addListener(({ tabId }) => {
+  const lease = debuggerLeases.get(tabId);
+  if (lease?.capture) lease.layoutDirty = true;
+});
+
 chrome.tabs.onRemoved.addListener((tabId) => {
   cursorTargets.delete(tabId);
   const lease = debuggerLeases.get(tabId);
@@ -354,8 +367,11 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
   if (tabId == null || !attached.has(tabId)) return;
 
   const lease = debuggerLeases.get(tabId);
-  if (!source.sessionId && method === 'Page.screencastFrame' && lease?.capture) {
-    lease.frame = { sequence: ++lease.sequence, data: params.data, metadata: params.metadata };
+  if (lease?.capture && !source.sessionId && (method === 'Page.frameResized' || (method === 'Page.frameNavigated' && !params.frame.parentId))) {
+    lease.layoutDirty = true;
+  }
+  if (!source.sessionId && method === 'Page.screencastFrame' && lease) {
+    if (lease.capture) storeCaptureFrame(lease, params.data, params.metadata);
     void cdpSend(tabId, 'Page.screencastFrameAck', { sessionId: params.sessionId }).catch(() => {});
     return;
   }
@@ -617,37 +633,17 @@ function refreshDebuggerLease(tabId, leaseId) {
   return lease;
 }
 
-async function videoMessage(message) {
-  let timer;
-  try {
-    return await Promise.race([
-      chrome.runtime.sendMessage({ target: 'video', ...message }),
-      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('WebCodecs encoder timed out')), 5000); }),
-    ]);
-  } finally { clearTimeout(timer); }
-}
-
-let creatingVideo;
-async function ensureVideo() {
-  if (!chrome.offscreen) throw new Error('WebCodecs requires the offscreen extension API');
-  if (!creatingVideo) creatingVideo = (async () => {
-    const contexts = await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'], documentUrls: [chrome.runtime.getURL('video.html')] });
-    if (!contexts.length) await chrome.offscreen.createDocument({ url: 'video.html', reasons: ['BLOBS'], justification: 'Encode tab image blobs with WebCodecs for low-bandwidth sharing' });
-  })().finally(() => { creatingVideo = null; });
-  await creatingVideo;
-  if (!(await videoMessage({ operation: 'probe' }))?.supported) throw new Error('WebCodecs VP8 encoder is unavailable');
-}
-
 async function releaseDebuggerLease(tabId) {
   const lease = debuggerLeases.get(tabId);
   if (!lease) return;
   if (lease.releasing) return lease.releasing;
   clearTimeout(lease.timer);
   lease.releasing = (async () => {
-    if (lease.capture) await Promise.allSettled([
+    await Promise.allSettled([
       videoMessage({ operation: 'close', id: lease.id }),
-      cdpSend(tabId, 'Page.stopScreencast'),
+      ...(lease.capture ? [cdpSend(tabId, 'Page.stopScreencast')] : []),
     ]);
+    if (lease.viewport) await cdpSend(tabId, 'Emulation.clearDeviceMetricsOverride').catch(() => {});
     debuggerLeases.delete(tabId);
   })();
   await lease.releasing;
@@ -686,6 +682,32 @@ async function dispatchAction(action, params) {
   await checkWhitelist(action, params);
 
   switch (action) {
+    case 'windows.list':
+      return await chrome.windows.getAll({ populate: true, windowTypes: ['normal'] });
+    case 'windows.get':
+      return await chrome.windows.get(params.windowId, { populate: true });
+    case 'windows.create':
+      return await chrome.windows.create({ ...params.properties, url: params.url || 'about:blank', focused: params.properties?.focused === true });
+    case 'windows.update':
+      return await chrome.windows.update(params.windowId, params.properties);
+    case 'windows.close':
+      await chrome.windows.remove(params.windowId);
+      return { ok: true };
+    case 'downloads.list':
+      return await chrome.downloads.search({ ...(params.id != null ? { id: params.id } : {}), limit: 100, orderBy: ['-startTime'] });
+    case 'downloads.start': {
+      const url = new URL(params.url);
+      if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Download URL must use HTTP(S)');
+      const id = await chrome.downloads.download({ url: url.href, ...(params.filename ? { filename: params.filename } : {}), saveAs: false });
+      return { id };
+    }
+    case 'downloads.cancel':
+    case 'downloads.pause':
+    case 'downloads.resume': {
+      if (!Number.isSafeInteger(params.id) || params.id < 0) throw new Error('Invalid download ID');
+      await chrome.downloads[action.slice(10)](params.id);
+      return { ok: true };
+    }
     case 'ping':
       return { status: 'ok', version: chrome.runtime.getManifest().version, enabled, whitelistEnabled };
 
@@ -914,45 +936,8 @@ async function dispatchAction(action, params) {
       return { ok: true };
     }
 
-    case 'cdp.frames': {
-      const tid = params.tabId;
-      const lease = refreshDebuggerLease(tid, params.leaseId);
-      if (params.stop) {
-        await videoMessage({ operation: 'close', id: lease.id });
-        return { stopped: true };
-      }
-      if (params.start) {
-        if (!lease.capture) {
-          await ensureAttached(tid);
-          await cdpSend(tid, 'Page.enable');
-          await ensureVideo();
-          lease.capture = true;
-          lease.sequence = 0;
-          await cdpSend(tid, 'Page.startScreencast', { format: 'png', maxWidth: 1920, maxHeight: 1080, everyNthFrame: 1 });
-          if (!lease.frame) {
-            const { cssVisualViewport } = await cdpSend(tid, 'Page.getLayoutMetrics');
-            const { data } = await cdpSend(tid, 'Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
-            if (!lease.frame) lease.frame = { sequence: ++lease.sequence, data, metadata: { deviceWidth: cssVisualViewport.clientWidth } };
-          }
-        }
-      }
-      if (!attached.has(tid)) throw new Error('Shared tab debugger disconnected');
-      if (params.start) return { video: true };
-      if (params.idle) return { frame: null };
-      const frame = lease.frame;
-      if (!frame || (frame.sequence === params.since && !params.keyFrame)) return { frame: null };
-      try {
-        const video = await videoMessage({ operation: 'encode', id: lease.id, data: frame.data,
-          keyFrame: !!params.keyFrame || lease.encodedWidth !== frame.metadata.deviceWidth });
-        if (!video || video.error) throw new Error(video?.error || 'Encoder unavailable');
-        if (video.unchanged) return { frame: null };
-        lease.encodedWidth = frame.metadata.deviceWidth;
-        return { frame: { sequence: frame.sequence, metadata: frame.metadata, video } };
-      } catch (error) {
-        await videoMessage({ operation: 'close', id: lease.id }).catch(() => {});
-        return { frame: null, error: String(error) };
-      }
-    }
+    case 'cdp.frames':
+      return captureFrames(params, refreshDebuggerLease(params.tabId, params.leaseId));
 
     case 'cdp.events': {
       const tid = await getTargetTabId(params.tabId);
@@ -993,13 +978,16 @@ async function dispatchAction(action, params) {
 
     case 'cdp': {
       const tid = await getTargetTabId(params.tabId);
-      if (params.leaseId != null) refreshDebuggerLease(tid, params.leaseId);
+      const lease = params.leaseId != null ? refreshDebuggerLease(tid, params.leaseId) : undefined;
       if (params.sessionId != null && (typeof params.sessionId !== 'string' || !params.sessionId)) {
         throw new Error('sessionId must be a non-empty string');
       }
       if (params.sessionId && !attached.has(tid)) throw new Error('Parent debugger is detached; attach and discover a new child session');
       await ensureAttached(tid);
       try {
+        if (params.captureId != null && (lease?.layoutDirty || lease?.checkingLayout || !lease?.capture || lease?.captureId !== params.captureId)) {
+          throw new Error('Viewport changed; retry on the new frame');
+        }
         const result = await cdpSend(tid, params.method, params.params, params.sessionId);
         if (params.method === 'Input.dispatchMouseEvent') await showCursor(tid, params.params, params.sessionId).catch(() => {});
         return result;

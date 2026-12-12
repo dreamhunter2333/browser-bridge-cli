@@ -19,9 +19,19 @@ async function videoRequest(message) {
   const bytes = Uint8Array.from(atob(message.data), c => c.charCodeAt(0));
   let bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
   try {
+    if (message.outputSize && message.layout) {
+      const { width, height } = message.layout;
+      // Both the DIP viewport and the captured bitmap can round each edge.
+      if (Math.abs(bitmap.height * width - bitmap.width * height) > 2 * (width + height + bitmap.width + bitmap.height)) {
+        return { unchanged: true };
+      }
+    }
+    const sourceAspect = bitmap.height / bitmap.width;
     const scale = Math.min(1, 1920 / bitmap.width, 1080 / bitmap.height);
-    if (scale < 1) {
-      const resized = await createImageBitmap(bitmap, { resizeWidth: Math.max(1, Math.floor(bitmap.width * scale)), resizeHeight: Math.max(1, Math.floor(bitmap.height * scale)) });
+    const width = message.outputSize?.width ?? Math.max(1, Math.floor(bitmap.width * scale));
+    const height = message.outputSize?.height ?? Math.max(1, Math.floor(bitmap.height * scale));
+    if (width !== bitmap.width || height !== bitmap.height) {
+      const resized = await createImageBitmap(bitmap, { resizeWidth: width, resizeHeight: height });
       bitmap.close(); bitmap = resized;
     }
     if (state.cancelled) throw new Error('Encoding cancelled');
@@ -39,19 +49,22 @@ async function videoRequest(message) {
         },
         error(error) { current.error = error; },
       });
-      state.encoder.configure({ codec: 'vp8', width: bitmap.width, height: bitmap.height, bitrate: 2000000, framerate: 15, latencyMode: 'realtime' });
+      const config = { codec: 'vp8', width: bitmap.width, height: bitmap.height, bitrate: Math.min(16000000, Math.max(2000000, bitmap.width * bitmap.height)), framerate: 15, latencyMode: 'realtime' };
+      if (!(await VideoEncoder.isConfigSupported(config)).supported) throw new Error(`VP8 does not support ${bitmap.width}x${bitmap.height}`);
+      state.encoder.configure(config);
       encoders.set(id, state);
     }
     if (state.error) throw state.error;
     const frame = new VideoFrame(bitmap, { timestamp: state.count * 66667 });
-    try { state.encoder.encode(frame, { keyFrame: !!message.keyFrame || state.count % 60 === 0 }); }
+    try { state.encoder.encode(frame, { keyFrame: !!message.keyFrame || state.count % 60 === 0 || (!message.outputSize && state.sourceAspect !== sourceAspect) }); }
     finally { frame.close(); }
     await state.encoder.flush();
     if (state.error) throw state.error;
     if (state.chunks.length !== 1) throw new Error('Unexpected encoded frame count');
     state.count++;
     state.lastImage = message.data;
-    return { ...state.chunks.shift(), codec: 'vp8', width: bitmap.width, height: bitmap.height };
+    state.sourceAspect = sourceAspect;
+    return { ...state.chunks.shift(), codec: 'vp8', width: bitmap.width, height: bitmap.height, sourceAspect };
   } finally { bitmap.close(); }
 }
 

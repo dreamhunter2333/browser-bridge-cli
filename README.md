@@ -14,7 +14,7 @@ Control your already-open Chrome or Edge from a terminal or AI agent. Reuse exis
 | Capture & export | Viewport, full-page, clipped and stitched long screenshots; height caps and sticky-header handling; PDF export. |
 | Network & cookies | Read/clear per-tab network logs and filter cookies by URL, domain or name. |
 | Live remote control | Fixed-tab, follow-active-tab and selectable-tab links; click, drag, scroll, text and Chinese IME; persistent links. |
-| Advanced browser operations | Upload files, drag/drop, read browser events and send native browser commands. |
+| Advanced browser operations | Accessibility snapshots, form filling, waits, dialogs, uploads/downloads, native windows and CDP. |
 | Multiple browsers | Pair multiple Chrome/Edge instances, list clients and choose the active browser. |
 | Deployment & controls | Local or remote CLI/server/browser, one-time pairing, revocable tokens, site whitelist, idle shutdown and Linux systemd service. |
 
@@ -33,7 +33,7 @@ Install [Browser Bridge from the Chrome Web Store](https://chromewebstore.google
 <details>
 <summary>Load the extension manually / run without a global install</summary>
 
-Download and unzip `browser-bridge-extension-v<version>.zip`. Open `chrome://extensions` or `edge://extensions`, enable **Developer mode**, choose **Load unpacked**, and select the extracted folder. From source, select `extension/`. Reload it after updating; tab groups require the `tabGroups` permission.
+Download and unzip `browser-bridge-extension-v<version>.zip`. Open `chrome://extensions` or `edge://extensions`, enable **Developer mode**, choose **Load unpacked**, and select the extracted folder. From source, select `extension/`. Reload it after updating; tab groups require `tabGroups` and native download management requires `downloads`.
 
 You can also replace `browser-bridge-cli` in the examples with `npx browser-bridge-cli` or `bunx browser-bridge-cli`.
 
@@ -63,6 +63,7 @@ Replace `123` with a tab ID from `tabs`. Local commands read `~/.browser-bridge/
 
 | Guide | Contents |
 | --- | --- |
+| [Automation & EGO Lite mapping](docs/automation.md) | Page commands, integration and capability boundaries. |
 | [Commands](docs/commands.md) | Complete command map, tabs/groups, input, DOM, capture, network, CDP files/events. |
 | [Live sharing](docs/tab-sharing.md) | Three viewer modes, remote input, authentication, capture lifecycle and streaming limits. |
 | [Deployment & troubleshooting](docs/deployment.md) | Pairing, multiple browsers, config, two/three-machine setups, permissions and common errors. |
@@ -86,7 +87,7 @@ browser-bridge-cli scroll down 500 -t 123
 browser-bridge-cli screenshot --long --max-height 12000 -t 123 -o long.png
 
 browser-bridge-cli share start                     # Returns all three viewer links
-browser-bridge-cli share links --tab 123
+browser-bridge-cli share links --tab 123 --resolution client
 ```
 
 </details>

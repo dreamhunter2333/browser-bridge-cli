@@ -20,7 +20,7 @@ test('screencast coordinate changes start a new keyframe without making every fr
           return { type: message.keyFrame ? 'key' : 'delta', data: 'encoded', width: 100, height: 100 };
         },
       },
-      tabs: { onRemoved: event(), async get(id: number) { return { id, url: 'https://test.example' }; } },
+      tabs: { onZoomChange: event(), onRemoved: event(), async get(id: number) { return { id, url: 'https://test.example' }; } },
       debugger: {
         onEvent: event(), onDetach: event(),
         attach(_target: any, _version: any, cb: any) { cb(); },
@@ -29,12 +29,14 @@ test('screencast coordinate changes start a new keyframe without making every fr
       },
     },
   });
+  context.importScripts = (file: string) => runInContext(readFileSync('extension/' + file, 'utf8'), context);
   runInContext(readFileSync('extension/background.js', 'utf8'), context);
   const lease = await runInContext("handleAction('cdp.retain', {tabId:1})", context);
-  const frame = async (sequence: number, width: number, image: string, keyFrame = false) => {
-    context.frame = { sequence, data: image, metadata: { deviceWidth: width } };
+  const frame = async (sequence: number, width: number, image: string, keyFrame = false, height = 100) => {
+    context.layout = { width, height };
+    context.frame = { sequence, data: image, metadata: { deviceWidth: 160 } };
     context.params = { tabId: 1, leaseId: lease.leaseId, since: sequence - 1, keyFrame };
-    runInContext('debuggerLeases.get(1).capture=true; debuggerLeases.get(1).frame=frame', context);
+    runInContext('Object.assign(debuggerLeases.get(1), {capture:true,frame,layout,captureId:1})', context);
     return await runInContext("handleAction('cdp.frames', params)", context);
   };
   expect((await frame(1, 100, 'first', true)).frame.video.type).toBe('key');
@@ -42,4 +44,8 @@ test('screencast coordinate changes start a new keyframe without making every fr
   expect((await frame(3, 101, 'third')).frame.video.type).toBe('delta');
   expect((await frame(4, 102, 'third')).frame.video.type).toBe('key');
   expect((await frame(5, 102, 'third')).frame).toBeNull();
+  expect((await frame(6, 102, 'third', false, 120)).frame.video.type).toBe('key');
+  context.stale = { tabId: 1, leaseId: lease.leaseId, method: 'Input.dispatchMouseEvent', captureId: 0 };
+  const error = await runInContext("handleAction('cdp', stale).catch(e => e.message)", context);
+  expect(error).toContain('Viewport changed');
 });

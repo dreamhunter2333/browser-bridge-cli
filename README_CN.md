@@ -14,7 +14,7 @@
 | 截图与导出 | 视口、整页、区域及拼接长截图，高度上限与固定／粘性页头处理，PDF 导出。 |
 | 网络与 Cookie | 读取／清空每个标签页的网络日志，按 URL、域名、名称筛选 Cookie。 |
 | 实时远控 | 固定标签、跟随活跃标签、可切换标签三种链接；点击、拖动、滚轮、文本及中文输入法；持久观看链接。 |
-| 高级操作 | 文件上传、拖放、读取浏览器事件，以及发送原生浏览器命令。 |
+| 高级操作 | 无障碍快照、表单填写、等待、对话框、上传／下载、原生窗口与 CDP。 |
 | 多浏览器 | 配对多个 Chrome / Edge 实例，查看客户端并切换控制目标。 |
 | 部署与控制 | CLI／服务器／浏览器本机或分离部署，一次性配对码、可撤销凭据、站点白名单、空闲停用、Linux systemd 服务。 |
 
@@ -33,7 +33,7 @@ npm install -g browser-bridge-cli
 <details>
 <summary>手动加载扩展／不全局安装 CLI</summary>
 
-下载并解压 `browser-bridge-extension-v<version>.zip`，打开 `chrome://extensions` 或 `edge://extensions`，启用**开发者模式**，点击**加载已解压的扩展程序**并选择解压目录。从源码安装时选择 `extension/`。更新后重新加载；标签分组需要 `tabGroups` 权限。
+下载并解压 `browser-bridge-extension-v<version>.zip`，打开 `chrome://extensions` 或 `edge://extensions`，启用**开发者模式**，点击**加载已解压的扩展程序**并选择解压目录。从源码安装时选择 `extension/`。更新后重新加载；标签分组需要 `tabGroups`，原生下载管理需要 `downloads` 权限。
 
 示例中的 `browser-bridge-cli` 也可替换为 `npx browser-bridge-cli` 或 `bunx browser-bridge-cli`。
 
@@ -63,6 +63,7 @@ browser-bridge-cli screenshot -t 123 -o page.png
 
 | 文档 | 内容 |
 | --- | --- |
+| [自动化与 EGO Lite 对照](docs/automation_CN.md) | 页面命令、集成方式与能力边界。 |
 | [命令参考](docs/commands_CN.md) | 完整命令地图、标签页／分组、输入、DOM、截图、网络、CDP 文件及事件。 |
 | [实时远控](docs/tab-sharing_CN.md) | 三种观看模式、远程输入、认证、采集生命周期与串流限制。 |
 | [部署与排错](docs/deployment_CN.md) | 配对、多浏览器、配置、两台／三台机器部署、权限与常见错误。 |
@@ -86,7 +87,7 @@ browser-bridge-cli scroll down 500 -t 123
 browser-bridge-cli screenshot --long --max-height 12000 -t 123 -o long.png
 
 browser-bridge-cli share start                     # 返回三种观看链接
-browser-bridge-cli share links --tab 123
+browser-bridge-cli share links --tab 123 --resolution client
 ```
 
 </details>

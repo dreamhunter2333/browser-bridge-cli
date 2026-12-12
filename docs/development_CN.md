@@ -28,7 +28,10 @@ DOM 操作光标不拦截输入，通过 closed shadow root 和 manual popover �
 | `src/groups.ts` | 分组命令注册、浏览器固定及元信息补充。 |
 | `src/client.ts` | 配置、本地自动启动、带认证的 HTTP 请求。 |
 | `src/server.ts` | HTTP API、配对、客户端路由和 WebSocket broker。 |
-| `src/share.ts`、`src/share-view.ts` | 分享生命周期、认证、传输及观看页。 |
+| `src/share-cli.ts`、`src/share.ts` | 分享命令、会话、传输及输入。 |
+| `src/share-access.ts`、`src/share-geometry.ts` | 认证、iframe 策略、视口校验和指针坐标换算。 |
+| `src/share-view.ts` | 观看页布局、视频解码和输入事件。 |
+| `extension/capture.js` | 标签页缩放、视口模拟、画面采集和布局变化。 |
 | `extension/background.js` | 浏览器 API、CDP、白名单、光标、调试器／采集 lease。 |
 | `extension/popup.html`、`extension/popup.js` | 配对、开关、白名单及设置。 |
 | `extension/video.html`、`extension/video.js` | Offscreen 视频编码。 |
@@ -145,7 +148,7 @@ CI 对 PR 和推送到 `main`／`feat/**` 的提交在 Ubuntu、Windows 构建�
 1. 下载 **GitHub Release 附件中的扩展 ZIP**，不使用源码压缩包、本地重新打包目录或 CRX。
 2. 检查 ZIP 内 `manifest.json` 的版本与发布一致，并核对权限变化。
 3. 用正确发布者账号登录 Developer Dashboard，打开已有 Browser Bridge 项目，在软件包管理中上传新 ZIP。
-4. 补全后台要求的权限／隐私声明：`tabGroups` 用于原生分组管理，`offscreen` 用于本地视频编码；与 [PRIVACY.md](../PRIVACY.md) 保持一致。
+4. 补全后台要求的权限／隐私声明：`tabGroups` 用于原生分组管理，`offscreen` 用于本地视频编码，`downloads` 用于用户请求的原生下载管理；与 [PRIVACY.md](../PRIVACY.md) 保持一致。
 5. 提交审核并确认后台状态。已提交、审核通过和商店公开可用是不同状态。
 
 Chrome 可能拒绝扩展调试器控制商店／后台，报错 `The extensions gallery cannot be scripted`。此时通过正常浏览器 UI 手动上传，不降低浏览器安全保护来绕过限制。

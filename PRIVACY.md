@@ -11,6 +11,7 @@ The extension can access browser data only to perform commands requested by the 
 - Tab metadata such as URL, title, active state, tab id, window id, and group membership; group titles, colors, and collapsed state.
 - Page content returned by JavaScript evaluation or DOM query commands.
 - Screenshots or PDFs generated from a target tab.
+- Browser download metadata and explicitly requested download actions; page fetch responses and selected file paths.
 - Network metadata for a target tab through Chrome DevTools Protocol.
 - Cookies for a target tab URL context through Chrome DevTools Protocol.
 - Live page frames and mouse, keyboard, or text input when the user enables tab sharing.
@@ -47,6 +48,7 @@ Browser Bridge requests only the permissions needed for its browser-control purp
 - `storage`: Stores pairing state and extension settings locally.
 - `alarms`: Handles Manifest V3 service worker keepalive, reconnects, and idle timeout.
 - `offscreen`: Runs browser-native video encoding in a local extension document for live sharing.
+- `downloads`: Starts, lists, pauses, resumes and cancels user-requested browser downloads. Downloaded files remain on the browser machine; the extension does not read arbitrary filesystem contents.
 
 ## Limited Use
 

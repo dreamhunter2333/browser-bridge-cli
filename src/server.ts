@@ -5,8 +5,8 @@ import * as os from 'node:os';
 import { WebSocketServer, WebSocket } from 'ws';
 import { randomUUID, randomInt, createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
-import { startShare, shareIdentity, localShareHost, shareAccess } from './share.js';
-import { shareView } from './share-view.js';
+import { startShare, shareIdentity } from './share.js';
+import { localShareHost, shareAccess, sendShareView, shareEmbedOrigins } from './share-access.js';
 
 // --- CLI args ---
 
@@ -20,8 +20,11 @@ const { values: args } = parseArgs({
   strict: false,
 });
 
-const HOST = args.host!;
-const PORT = parseInt(args.port!, 10);
+if (typeof args.host !== 'string' || typeof args.port !== 'string' || typeof args.token === 'boolean') {
+  throw new Error('Expected values for --host, --port and --token');
+}
+const HOST = args.host;
+const PORT = parseInt(args.port, 10);
 
 // --- State dir (~/.browser-bridge/) ---
 
@@ -221,14 +224,17 @@ function authenticateRequest(req: http.IncomingMessage): boolean {
   return false;
 }
 
-type ShareDefinition = { clientName: string; tabId?: number; followActive?: boolean; tabs?: boolean; basePath: string; authHash?: string };
+type ShareDefinition = { clientName: string; tabId?: number; followActive?: boolean; tabs?: boolean; basePath: string; authHash?: string; resolution?: 'server' | 'client'; embedOrigins?: string[] };
 const sharesFile = path.join(stateDir, 'shares.json');
 const shareDefinitions = new Map<string, ShareDefinition>();
 const liveShares = new Map<string, Awaited<ReturnType<typeof startShare>>>();
 const startingShares = new Map<string, Promise<Awaited<ReturnType<typeof startShare>>>>();
 try {
   for (const definition of JSON.parse(fs.readFileSync(sharesFile, 'utf8'))) {
-    if (/^\/share\/[a-f0-9]{24}\/$/.test(definition.basePath)) shareDefinitions.set(definition.basePath, definition);
+    if (!/^\/share\/[a-f0-9]{24}\/$/.test(definition.basePath)) continue;
+    try { definition.embedOrigins = shareEmbedOrigins(definition.embedOrigins); }
+    catch { definition.embedOrigins = []; }
+    shareDefinitions.set(definition.basePath, definition);
   }
 } catch {}
 function saveShares() { fs.writeFileSync(sharesFile, JSON.stringify([...shareDefinitions.values()]), { mode: 0o600 }); }
@@ -270,12 +276,7 @@ const server = http.createServer(async (req, res) => {
       sendJson(res, 200, { stopped: true }); return;
     }
     if (req.method === 'GET' && req.url === definition.basePath) {
-      res.setHeader('Cache-Control', 'no-store');
-      res.setHeader('Referrer-Policy', 'no-referrer');
-      res.setHeader('X-Content-Type-Options', 'nosniff');
-      res.setHeader('Content-Type', 'text/html; charset=utf-8');
-      res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'");
-      res.end(shareView);
+      sendShareView(res, definition.embedOrigins);
       return;
     }
     if (req.method === 'GET' && req.url === definition.basePath + 'status') {
@@ -288,6 +289,8 @@ const server = http.createServer(async (req, res) => {
         attached: session?.capturing ?? false,
         tabId: session?.tabId ?? definition.tabId ?? null,
         mode: definition.tabs ? 'browser' : definition.followActive ? 'active' : 'tab',
+        resolution: session?.resolution ?? definition.resolution ?? 'server',
+        embedOrigins: definition.embedOrigins ?? [],
         paused: session?.paused ?? '',
         transport: 'vp8',
         idleExpiresAt: session?.idleExpiresAt ?? null,
@@ -384,6 +387,8 @@ const server = http.createServer(async (req, res) => {
       }
 
       if (action === 'share.start' || action === 'share.links') {
+        if (params?.resolution !== undefined && !['server', 'client'].includes(params.resolution)) throw new Error('Invalid resolution mode');
+        const embedOrigins = params?.embedOrigins === undefined ? undefined : shareEmbedOrigins(params.embedOrigins);
         const client = getReadyClient(clientId);
         if (!client) throw new Error('No connected browser');
         const current = await sendToClient(client, params?.tabId === undefined ? 'tabs.current' : 'tabs.get', params?.tabId === undefined ? {} : { tabId: params.tabId }) as any;
@@ -403,17 +408,19 @@ const server = http.createServer(async (req, res) => {
           const identity = shareIdentity(JSON.stringify([client.name, target.tabId ?? mode]));
           const authHash = loginHash ?? shareDefinitions.get(identity.basePath)?.authHash;
           if (!localShareHost(HOST) && !authHash) throw new Error('Non-local listeners require --username and --password-env');
-          return { mode, definition: { ...identity, clientName: client.name, ...target, authHash } };
+          const resolution = params?.resolution ?? shareDefinitions.get(identity.basePath)?.resolution ?? 'server';
+          return { mode, definition: { ...identity, clientName: client.name, ...target, authHash, resolution, embedOrigins: embedOrigins ?? shareDefinitions.get(identity.basePath)?.embedOrigins ?? [] } };
         });
         const links: Record<string, unknown> = {};
         for (const { mode, definition } of definitions) {
           const previous = shareDefinitions.get(definition.basePath);
-          if (previous && JSON.stringify(previous) !== JSON.stringify(definition)) {
-            await startingShares.get(definition.basePath);
+          await startingShares.get(definition.basePath);
+          if (previous && previous.authHash !== definition.authHash) {
             await liveShares.get(definition.basePath)?.stop();
           }
+          liveShares.get(definition.basePath)?.setResolution(definition.resolution);
           shareDefinitions.set(definition.basePath, definition);
-          links[mode] = { path: definition.basePath, tabId: definition.tabId ?? null };
+          links[mode] = { path: definition.basePath, tabId: definition.tabId ?? null, resolution: definition.resolution };
         }
         saveShares();
         sendJson(res, 200, { success: true, data: { clientId: client.id, links } });

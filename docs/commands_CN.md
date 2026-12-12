@@ -74,7 +74,7 @@ browser-bridge-cli press a --code KeyA --key-code 65 --modifiers 2 -t 123
 browser-bridge-cli press a --code KeyA --key-code 65 --modifiers 4 --commands selectAll -t 123
 ```
 
-选择器限定主文档 CSS，必须匹配唯一可见元素。`click`／`hover` 自动滚动并拒绝被遮挡目标。坐标和滚轮增量使用视口 CSS 像素，正数向下／向右；未指定方向或增量时 `scroll` 默认向下 500，显式零保持为零。滚轮默认作用于视口中心，可用 `--selector` 或同时指定 `--x/--y` 定位嵌套容器。
+选择器支持主文档 CSS、语义定位器和开放 Shadow DOM，必须匹配唯一可见元素。`click`／`hover` 自动滚动并拒绝被遮挡目标。坐标和滚轮增量使用视口 CSS 像素，正数向下／向右；未指定方向或增量时 `scroll` 默认向下 500，显式零保持为零。滚轮默认作用于视口中心，可用 `--selector` 或同时指定 `--x/--y` 定位嵌套容器。
 
 `type` 向已聚焦输入框插入文本，不触发键盘事件。`press` 透传调用方提供的 key、`--code`、`--key-code`、可选 `--text`、逗号分隔的原生 `--commands` 和 `--modifiers`（Alt=1、Control=2、Meta=4、Shift=8，相加组合）。键位映射、组合和平台行为由调用方处理。
 
@@ -143,3 +143,7 @@ browser-bridge-cli detach -t 123
 连续原生操作始终保持同一标签页／浏览器并使用 `-k`，完成后停止事件采集并分离连接。协议支持范围以 `chrome.debugger` 开放的 CDP domain 为准。
 
 </details>
+
+## 页面自动化、窗口与下载
+
+[完整示例与 EGO Lite 能力对照](automation_CN.md)：`snapshot`、`focus`、`fill`、`select`、`wait`、`wait-for`、`wait-url`、`wait-load`、`wait-event`、`set-files`、`dialog`、`fetch`、`drag`、`mouse`、`back`、`forward`、`windows`、`downloads`。

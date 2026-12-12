@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 import { program } from 'commander';
-import { request, health, ensureServer, getBridgeUrl, getActiveClientId, setGlobalOpts, resolveConfig, pairWithServer, saveConfig, loadConfigFile, resetConfig, isLocalServer, STATE_DIR } from './client.js';
+import { registerShareCommands } from './share-cli.js';
+import { request, health, ensureServer, getActiveClientId, setGlobalOpts, resolveConfig, pairWithServer, saveConfig, loadConfigFile, resetConfig, isLocalServer, STATE_DIR } from './client.js';
 import { parseId, registerGroupCommands } from './groups.js';
+import { registerPageCommands, resolvePageSelector, domHelpers } from './page.js';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import * as fs from 'node:fs';
@@ -130,6 +132,7 @@ async function getPageMetrics(tabId: number | undefined): Promise<PageMetrics> {
 }
 
 const visibilityHelpers = `
+  ${domHelpers}
   const visible = el => el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
     && Array.from(el.getClientRects()).some(r => r.width > 0 && r.height > 0);
   const inViewport = el => Array.from(el.getClientRects()).some(r =>
@@ -139,8 +142,8 @@ const visibilityHelpers = `
 function buildQueryExpression(selector: string, limit?: number, visible = false, inViewport = false): string {
   const safeLimit = Number.isFinite(limit) ? limit as number : 50;
   return `JSON.parse(JSON.stringify((() => {
-    const els = document.querySelectorAll(${JSON.stringify(selector)});
     ${visibilityHelpers}
+    const els = query(${JSON.stringify(selector)});
     const out = [];
     const limit = ${safeLimit};
     for (const el of els) {
@@ -194,10 +197,11 @@ function readInputCoordinates(selector: string | undefined, opts: InputOptions):
 
 async function inputPoint(target: InputTarget, selector?: string, coordinates?: InputPoint): Promise<InputPoint> {
   if (coordinates) return coordinates;
+  if (selector) selector = await resolvePageSelector(selector, target.tab, target.clientId);
   return await evaluateCdpExpression(`(async () => {
     if (${selector == null}) return { x: innerWidth / 2, y: innerHeight / 2 };
     ${visibilityHelpers}
-    const matches = Array.from(document.querySelectorAll(${JSON.stringify(selector ?? '')})).filter(visible);
+    const matches = query(${JSON.stringify(selector ?? '')}).filter(visible);
     if (matches.length !== 1) throw new Error('Expected one visible element, found ' + matches.length);
     const el = matches[0];
     el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
@@ -208,7 +212,7 @@ async function inputPoint(target: InputTarget, selector?: string, coordinates?: 
       const top = Math.max(0, r.top), bottom = Math.min(innerHeight, r.bottom);
       if (right <= left || bottom <= top) continue;
       const x = (left + right) / 2, y = (top + bottom) / 2;
-      const hit = document.elementFromPoint(x, y);
+      const hit = hitAt(x, y);
       if (hit && (hit === el || el.contains(hit))) return { x, y };
     }
     throw new Error('Element is outside the viewport or covered by another element');
@@ -1142,60 +1146,8 @@ configCmd
     console.log('Config cleared.');
   });
 
-const shareCmd = program.command('share').description('View and control a tab in an adaptive browser Canvas');
-
-for (const action of ['start', 'links']) {
-  const command = shareCmd.command(action)
-    .description(action === 'start' ? 'Start sharing with all three viewer modes' : 'Get fixed-tab, active-tab and browser-viewer links');
-  if (action === 'links') command.option('-t, --tab <id>', 'Fixed-tab link target (default: current tab)', Number);
-  command
-    .option('--client <id>', 'Fixed extension client ID (default: active client)')
-    .option('--username <name>', 'HTTP login username (required for non-local listeners)')
-    .option('--password-env <variable>', 'Environment variable holding the login password', 'BROWSER_BRIDGE_SHARE_PASSWORD')
-    .addHelpText('after', '\nOpen or bookmark the printed permanent URL; no fragment or saved browser credentials are required.\nSupports click, drag, scroll, direct typing and IME input.\nRequires WebCodecs VP8, the updated extension, and a localhost or HTTPS viewer.\nReturns three links: fixed current tab, follow active tab, and selectable browser tabs.\nStable URLs survive service restarts on the Bridge port; definitions survive server restarts.\nOther CLI commands can run during sharing without --keep-attached.\nExamples:\n  browser-bridge-cli share start\n  browser-bridge-cli share links --tab 123\n  browser-bridge-cli share status \'http://127.0.0.1:52853/share/HASH/\'\n  browser-bridge-cli share stop \'http://127.0.0.1:52853/share/HASH/\'')
-    .action(async opts => {
-      await ensureServer();
-      const config = resolveConfig(program.opts());
-      let clientId: string | undefined;
-      const call = async (action: string, params: Record<string, unknown> = {}) => {
-        const res = await fetch(`${config.url}/api/execute`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Browser-Bridge': config.token },
-          body: JSON.stringify({ action, params, clientId }), signal: AbortSignal.timeout(35000),
-        });
-        const result = await res.json();
-        if (!res.ok || !result.success) throw new Error(result.error || 'Bridge request failed');
-        return result.data;
-      };
-      const clients = await call('client.list');
-      const client = clients.find((c: any) => c.paired && (opts.client ? c.id === opts.client : c.active));
-      if (!client) throw new Error('No matching connected extension client');
-      clientId = client.id;
-      const password = process.env[opts.passwordEnv];
-      if (opts.username && !password) throw new Error('Missing password environment variable');
-      if (opts.tab !== undefined && (!Number.isSafeInteger(opts.tab) || opts.tab < 0)) throw new Error('Invalid tab ID');
-      const session = await call('share.' + action, { tabId: opts.tab, username: opts.username, password: opts.username ? password : undefined });
-      out({ clientId: session.clientId, links: Object.fromEntries(Object.entries(session.links).map(([mode, link]: [string, any]) => [mode, { ...link, url: new URL(link.path, config.url).href }])) });
-    });
-}
-
-for (const action of ['status', 'stop']) {
-  shareCmd.command(`${action} <url>`)
-    .description(`${action === 'status' ? 'Inspect' : 'Stop'} a share using its complete viewer URL`)
-    .option('--username <name>', 'HTTP login username')
-    .option('--password-env <variable>', 'Environment variable holding the login password', 'BROWSER_BRIDGE_SHARE_PASSWORD')
-    .action(async (value: string, opts) => {
-      const url = new URL(value);
-      if (!['http:', 'https:'].includes(url.protocol) || !/^\/share\/[a-f0-9]{24}\/$/.test(url.pathname)) throw new Error('Use the complete share URL');
-      const password = process.env[opts.passwordEnv];
-      if (opts.username && !password) throw new Error('Missing password environment variable');
-      url.hash = ''; url.pathname += action; url.search = '';
-      const headers: Record<string, string> = {};
-      if (opts.username) headers.Authorization = 'Basic ' + Buffer.from(opts.username + ':' + password).toString('base64');
-      const res = await fetch(url, { method: action === 'stop' ? 'POST' : 'GET', headers, signal: AbortSignal.timeout(action === 'stop' ? 45000 : 10000), redirect: 'error' });
-      if (!res.ok) throw new Error(`Share ${action} failed: HTTP ${res.status}`);
-      out(await res.json());
-    });
-}
+registerShareCommands(program);
+registerPageCommands(program);
 
 program.parseAsync().catch((err) => {
   console.error(err.message);
