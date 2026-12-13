@@ -7,8 +7,8 @@
     "browser-bridge-cli": "dist/cli.js"
   },
   "files": [
-    "dist",
-    "extension"
+    "dist/cli.js",
+    "dist/server.js"
   ],
   "scripts": {
     "build": "bun build src/cli.ts --target node --outfile dist/cli.js && bun build src/server.ts --target node --outfile dist/server.js",

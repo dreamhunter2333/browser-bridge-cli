@@ -2,7 +2,7 @@ name: Publish
 
 on:
   push:
-    tags: ['v*']
+    tags: ['v[0-9]*']
 
 jobs:
   publish:
@@ -21,6 +21,11 @@ jobs:
           registry-url: 'https://registry.npmjs.org'
           package-manager-cache: false
 
+      - name: Check CLI tag against package.json
+        run: |
+          version=$(node -p "require('./package.json').version")
+          test "$GITHUB_REF_NAME" = "v$version"
+
       - name: Install npm with trusted publishing support
         run: npm install --global npm@^11.5.1
 
@@ -30,18 +35,11 @@ jobs:
 
       - run: chmod +x dist/cli.js
 
-      - name: Package extension
-        run: |
-          cd extension
-          zip -r ../browser-bridge-extension-${{ github.ref_name }}.zip .
-          cd ..
-
       - name: Publish to npm with OIDC
         run: npm publish --access public
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
-          files: |
-            browser-bridge-extension-${{ github.ref_name }}.zip
+          name: Browser Bridge CLI ${{ github.ref_name }}
           generate_release_notes: true

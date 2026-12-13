@@ -29,7 +29,7 @@ Requires Node.js 20+ or Bun 1.0+, and Chrome/Edge. Normal CLI usage supports mac
 npm install -g browser-bridge-cli
 ```
 
-Install [Browser Bridge from the Chrome Web Store](https://chromewebstore.google.com/detail/browser-bridge/cmakbjpcmibhleibmgaiflpoencnelol), or load the ZIP from [GitHub Releases](https://github.com/dreamhunter2333/browser-bridge-cli/releases). Store review can lag behind releases; use a matching release extension for the latest features.
+Install [Browser Bridge from the Chrome Web Store](https://chromewebstore.google.com/detail/browser-bridge/cmakbjpcmibhleibmgaiflpoencnelol), or load the ZIP from [GitHub Releases](https://github.com/dreamhunter2333/browser-bridge-cli/releases). The CLI and extension have independent versions. For manual installation, choose the most recent release with a `browser-bridge-extension-v*.zip` asset.
 
 <details>
 <summary>Load the extension manually / run without a global install</summary>

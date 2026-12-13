@@ -100,15 +100,14 @@ CI builds and tests on Ubuntu and Windows for pull requests and pushes to `main`
 
 ## Release pipeline
 
-A `v*` tag triggers `.github/workflows/publish.yml`:
+The CLI and extension have independent versions. Each workflow checks its tag against its own version file.
 
-1. Set up Bun, Node.js 24 and npm with trusted publishing support.
-2. Install dependencies and build the bundled CLI/server.
-3. ZIP the contents of `extension/` as `browser-bridge-extension-v<version>.zip`.
-4. Publish the package to npm using GitHub OIDC.
-5. Create a GitHub Release with the extension ZIP attached.
+| Component | Version file | Git tag | Workflow | Output |
+| --- | --- | --- | --- | --- |
+| CLI and Bridge server | `package.json` | `vX.Y.Z` | `publish.yml` | npm package and GitHub Release |
+| Browser extension | `extension/manifest.json` | `extension-vX.Y.Z` | `publish-extension.yml` | GitHub Release with `browser-bridge-extension-vX.Y.Z.zip` |
 
-The publish workflow does not run the test suite itself: verify the corresponding test workflow before tagging. npm and GitHub Release publication are automated; Chrome Web Store submission is a separate manual step.
+The npm package contains the CLI, server and package documentation. Extension releases leave npm untouched. Chrome Web Store submission remains manual. Earlier extension ZIPs remain on their original releases.
 
 <details>
 <summary>One-time npm Trusted Publisher configuration</summary>
@@ -128,20 +127,10 @@ Allow npm publishing. The workflow requires `id-token: write`; GitHub Release cr
 
 ### Release checklist
 
-Replace `X.Y.Z` with the intended new version; do not reuse or move an already-published tag.
-
-1. Synchronize `package.json` and `extension/manifest.json` versions and update relevant guides/skills/privacy permissions.
-2. Run `bun run build` and `bun run test` for behavior changes. Commit intended changes and push `main`.
-3. Confirm the Ubuntu/Windows test workflow for that exact commit succeeds.
-4. Tag that commit and push:
-
-   ```bash
-   git tag vX.Y.Z
-   git push origin vX.Y.Z
-   ```
-
-5. Confirm Publish succeeds, `npm view browser-bridge-cli version` reports the new version, and the GitHub Release contains the extension ZIP.
-6. Follow the store upload steps below. A successful GitHub/npm release does not mean the store version is live.
+1. Bump only the component being released and update its documentation. Run `bun run build` and `bun run test`.
+2. Commit and push to `main`. Verify that Ubuntu and Windows CI pass on that commit.
+3. Pick the tag from the table above and replace `X.Y.Z` with the component version. Run `git tag <tag> <verified-commit>` and `git push origin <tag>`. Never reuse or move a published tag.
+4. For the CLI, check the GitHub Release and `npm view browser-bridge-cli version`. For the extension, check the ZIP on the corresponding release and submit it for store review when ready.
 
 ### Chrome Web Store upload
 

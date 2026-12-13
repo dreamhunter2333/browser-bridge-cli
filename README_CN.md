@@ -29,7 +29,7 @@
 npm install -g browser-bridge-cli
 ```
 
-从 [Chrome 应用商店](https://chromewebstore.google.com/detail/browser-bridge/cmakbjpcmibhleibmgaiflpoencnelol)安装 Browser Bridge，或加载 [GitHub Releases](https://github.com/dreamhunter2333/browser-bridge-cli/releases) 中的 ZIP。商店审核可能晚于版本发布，体验最新功能请使用对应版本的 Release 扩展。
+从 [Chrome 应用商店](https://chromewebstore.google.com/detail/browser-bridge/cmakbjpcmibhleibmgaiflpoencnelol)安装 Browser Bridge，或加载 [GitHub Releases](https://github.com/dreamhunter2333/browser-bridge-cli/releases) 中的 ZIP。CLI 和扩展独立发版，版本号可以不同。手动安装时，选择最近一次附带 `browser-bridge-extension-v*.zip` 的发布。
 
 <details>
 <summary>手动加载扩展／不全局安装 CLI</summary>

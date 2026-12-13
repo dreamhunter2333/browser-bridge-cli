@@ -25,9 +25,9 @@ bun run test                         # Run Playwright e2e tests
 browser-bridge-cli server start
 browser-bridge-cli <command>
 
-# Release
-bun run build
-git tag v<version>
+# Release tags (choose the component being published)
+git tag vX.Y.Z                       # CLI and Bridge server
+git tag extension-vX.Y.Z             # Extension ZIP
 ```
 
 ## Important Files
@@ -106,7 +106,7 @@ Auth model:
 - Popup state is stored in `chrome.storage.local`.
 - The extension auto-disables after idle timeout or too many consecutive command failures.
 - Chrome Web Store uploads should use the extension zip asset from the GitHub Release. Do not upload CRX unless intentionally using Verified CRX Uploads.
-- For a Web Store release, bump `extension/manifest.json` version. Keep it in sync with `package.json` unless there is a deliberate reason not to.
+- The extension version in `extension/manifest.json` is independent of the CLI version in `package.json`.
 
 ## Testing Notes
 
@@ -118,20 +118,10 @@ Auth model:
 
 ## Release Checklist
 
-1. Bump `package.json` and `extension/manifest.json`.
-2. Run `bun run build`.
-3. Run tests when behavior changed: `bun run test`.
-4. Commit the version bump.
-5. Tag and push:
-
-   ```bash
-   git tag v<version>
-   git push
-   git push origin v<version>
-   ```
-
-6. Confirm the Publish workflow succeeds: npm uses Trusted Publishing via GitHub OIDC, and GitHub Release includes the extension ZIP. No npm token is required.
-7. For Chrome Web Store, use the extension zip asset attached to the GitHub Release and upload that zip. Web Store signs the CRX automatically. Store review is separate from npm/GitHub publication.
+1. Bump only the component being released. Run `bun run build` and `bun run test`.
+2. Commit and push to `main`. Verify Ubuntu and Windows CI on that commit before tagging it.
+3. For the CLI and Bridge, push `vX.Y.Z` matching `package.json`. Verify npm Trusted Publishing via `publish.yml` and the CLI GitHub Release.
+4. For the extension, push `extension-vX.Y.Z` matching `extension/manifest.json`. Verify the ZIP in the extension GitHub Release. Chrome Web Store submission and review are separate.
 
 Detailed architecture, CI and release instructions: [docs/development.md](docs/development.md).
 

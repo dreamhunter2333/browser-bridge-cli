@@ -1,0 +1,32 @@
+name: Publish extension
+
+on:
+  push:
+    tags: ['extension-v[0-9]*']
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check extension tag and package the extension
+        id: package
+        working-directory: extension
+        run: |
+          version=$(jq -er '.version' manifest.json)
+          test "$GITHUB_REF_NAME" = "extension-v$version"
+          file="browser-bridge-extension-v$version.zip"
+          zip -r "../$file" .
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+
+      - name: Create extension release
+        uses: softprops/action-gh-release@v3
+        with:
+          name: Browser Bridge Extension ${{ github.ref_name }}
+          files: ${{ steps.package.outputs.file }}
+          fail_on_unmatched_files: true
+          make_latest: 'false'
+          generate_release_notes: true

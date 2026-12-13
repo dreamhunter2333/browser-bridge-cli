@@ -136,7 +136,7 @@ The whitelist checks configured tab/page actions and all tabs affected by group 
 | --- | --- |
 | No browser connected | Run `info`; enable the popup toggle, verify the WebSocket URL and pair using a fresh code. |
 | Wrong browser or tab | Run `clients`, `switch`, then `tabs`; pass an explicit `-t`. Rediscover IDs after browser restarts. |
-| Missing group actions | Install matching CLI/extension versions; reload an unpacked extension and verify `tabGroups` permission. |
+| Missing group actions | Update the CLI and extension independently. Reload an unpacked extension and verify the `tabGroups` permission. |
 | `Blocked by whitelist` | Adjust patterns in the popup. An enabled but empty whitelist blocks all sites; group edits check every affected member. |
 | `The extensions gallery cannot be scripted` | Chrome rejects debugger attachment to protected extension-gallery pages, including affected Web Store dashboard URLs. The tab title/URL can still be listed; page scripting/input is unavailable through this bridge. Complete that operation manually. |
 | Debugger attachment fails elsewhere | Check for a protected internal page or another debugger/DevTools session; retry on an ordinary webpage after resolving the conflict. |

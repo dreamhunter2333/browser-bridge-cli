@@ -100,15 +100,14 @@ CI 对 PR 和推送到 `main`／`feat/**` 的提交在 Ubuntu、Windows 构建�
 
 ## 发布流水线
 
-`v*` 标签触发 `.github/workflows/publish.yml`：
+CLI 和扩展独立编号。各工作流只校验对应标签和版本文件，不要求两者版本一致。
 
-1. 配置 Bun、Node.js 24 及支持 Trusted Publishing 的 npm。
-2. 安装依赖并打包 CLI／服务器。
-3. 将 `extension/` 内容压缩为 `browser-bridge-extension-v<version>.zip`。
-4. 使用 GitHub OIDC 发布 npm 包。
-5. 创建 GitHub Release 并附加扩展 ZIP。
+| 发布内容 | 版本文件 | Git 标签 | 工作流 | 产物 |
+| --- | --- | --- | --- | --- |
+| CLI 与 Bridge 服务 | `package.json` | `vX.Y.Z` | `publish.yml` | npm 包和 GitHub Release |
+| 浏览器扩展 | `extension/manifest.json` | `extension-vX.Y.Z` | `publish-extension.yml` | GitHub Release 附件 `browser-bridge-extension-vX.Y.Z.zip` |
 
-发布工作流本身不执行完整测试，打标签前需确认对应测试工作流。npm 和 GitHub Release 已自动化；Chrome 应用商店提交是独立的手动步骤。
+npm 包只分发 CLI 和服务端程序及包说明。扩展发布不访问 npm，Chrome 应用商店仍需手动提交。历史扩展 ZIP 保留在原有 Release 中。
 
 <details>
 <summary>npm Trusted Publisher 一次性配置</summary>
@@ -128,20 +127,10 @@ CI 对 PR 和推送到 `main`／`feat/**` 的提交在 Ubuntu、Windows 构建�
 
 ### 发布检查
 
-将 `X.Y.Z` 换成新版本号，不复用或移动已发布标签。
-
-1. 同步 `package.json` 和 `extension/manifest.json` 版本，更新受影响文档／技能／隐私权限说明。
-2. 行为变化运行 `bun run build`、`bun run test`，提交所需变更并推送 `main`。
-3. 确认该提交的 Ubuntu／Windows 测试成功。
-4. 在此提交打标签并推送：
-
-   ```bash
-   git tag vX.Y.Z
-   git push origin vX.Y.Z
-   ```
-
-5. 确认 Publish 成功、`npm view browser-bridge-cli version` 返回新版本，并检查 GitHub Release 的扩展 ZIP。
-6. 按下面步骤上传商店。GitHub／npm 发布成功不等于商店版本已上线。
+1. 只更新要发布的组件版本和相关文档。执行 `bun run build` 和 `bun run test`。
+2. 提交并推送到 `main`，确认该提交的 Ubuntu 和 Windows 测试成功。
+3. 按上表选取标签，将 `X.Y.Z` 替换成该组件版本。执行 `git tag <标签> <已验证的提交>` 和 `git push origin <标签>`。不要复用或移动已发布的标签。
+4. 发布 CLI 后检查 GitHub Release 和 `npm view browser-bridge-cli version`。发布扩展后检查对应 Release 的 ZIP，按需提交商店审核。
 
 ### Chrome 应用商店上传
 

@@ -136,7 +136,7 @@ Server token 可生成配对码、撤销客户端等；扩展 token 用于 WebSo
 | --- | --- |
 | 没有连接浏览器 | 执行 `info`，检查扩展开关、WebSocket 地址，并用新码配对。 |
 | 操作了错误浏览器／标签 | 执行 `clients`、`switch`、`tabs`，显式指定 `-t`；浏览器重启后重新获取 ID。 |
-| 缺少分组功能 | 使用版本匹配的 CLI／扩展，重新加载本地扩展并确认 `tabGroups` 权限。 |
+| 缺少分组功能 | 分别更新 CLI 和扩展，重新加载本地扩展并确认 `tabGroups` 权限。 |
 | `Blocked by whitelist` | 在弹窗中修改规则；启用但为空的白名单会拦截所有站点，分组操作检查全部受影响成员。 |
 | `The extensions gallery cannot be scripted` | Chrome 禁止调试器连接受保护的扩展商店页面，部分 Web Store 后台 URL 也受影响。可列出标题／URL，但不能通过 Bridge 操作正文，需手动完成。 |
 | 其他页面无法连接调试器 | 检查受保护的内部页面及其他调试器／DevTools 占用，解决冲突后在普通网页重试。 |
