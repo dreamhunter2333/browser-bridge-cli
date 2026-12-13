@@ -145,9 +145,10 @@ When the viewer disconnects, the screencast, encoder and share lease are release
 ## Resolution authority and embedded apps
 
 ```bash
-browser-bridge-cli share start --resolution server
 browser-bridge-cli share links --tab 123 --resolution client
-browser-bridge-cli share links --tab 123 --resolution server
+browser-bridge-cli share links --resolution client --resolution-target active
+browser-bridge-cli share links --resolution client --resolution-target browser
+browser-bridge-cli share start --resolution server --resolution-target all
 ```
 
 `server` is the default: the source browser keeps its viewport and video stays
@@ -162,9 +163,14 @@ to whole device-independent pixels, so the source CSS size can differ slightly
 from the panel size. Input follows the actual visible area of the captured page.
 Reload the updated extension to use zoom compensation.
 
-The option applies to all three links returned by that command and switches live
-connections without changing their URLs. It is saved per share; omitting it keeps
-the saved mode. Status and returned links expose `resolution`. Disconnecting,
+On both `share start` and `share links`, `--resolution` updates only the fixed
+tab link by default (`--resolution-target tab`). Choose `active` or `browser`
+to update just that link, or `all` to update all three returned links together.
+This selector only scopes resolution. Omit `--resolution` to keep each link's
+saved mode. Connected viewers switch live without changing URLs. Update and
+restart older Bridge servers before changing an individual link.
+
+Status and returned links expose `resolution`. Disconnecting,
 switching away from a tab or returning to `server` clears the share's device
 metrics override and returns to the source browser's native viewport. Client
 mode replaces existing device-metrics emulation on that tab.

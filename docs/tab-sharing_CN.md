@@ -97,16 +97,19 @@ browser-bridge-cli share links --tab 123 --clear-media-origin
 ## 分辨率模式与 APP 嵌入
 
 ```bash
-browser-bridge-cli share start --resolution server
 browser-bridge-cli share links --tab 123 --resolution client
-browser-bridge-cli share links --tab 123 --resolution server
+browser-bridge-cli share links --resolution client --resolution-target active
+browser-bridge-cli share links --resolution client --resolution-target browser
+browser-bridge-cli share start --resolution server --resolution-target all
 ```
 
 `server` 为默认值，保留服务端视口，视频最大 1920 × 1080。`client` 按观看端的**实际内容区域**调整源视口，侧栏、顶部布局、窗口和面板尺寸变化都会同步。连续缩放会合并处理；新尺寸画面到达前暂停输入，缩放前释放已按下的键和鼠标按钮，丢弃旧画面的输入。
 
 两种模式都保留源标签的网页缩放设置。`client` 模式会在共享过程中自动补偿缩放变化。Chrome 会将模拟尺寸取整到设备独立像素，源网页的 CSS 尺寸可能与面板略有差异。输入按实际采集到的可见区域换算。使用缩放补偿前请重新加载更新后的扩展。
 
-参数作用于该命令返回的三个链接，已连接的观看端可实时切换，URL 保持不变。配置按分享保存；省略参数保留已保存的模式，返回链接和状态均包含 `resolution`。断开、切换源标签或改回 `server` 后清除分享设置的设备尺寸覆盖，恢复源浏览器的原生视口。客户端模式会替换该标签已有的设备尺寸模拟。
+`share start` 和 `share links` 的 `--resolution` 默认只修改固定标签链接（`--resolution-target tab`）。指定 `active` 或 `browser` 可单独修改对应链接，指定 `all` 才会同时修改本次返回的三个链接。该选项只控制分辨率的作用范围。省略 `--resolution` 时，各链接沿用自己的设置。已连接的观看端实时切换，URL 保持不变。使用旧版 Bridge 时，请先升级并重启服务再单独调整链接。
+
+返回链接和状态均包含 `resolution`。断开、切换源标签或改回 `server` 后清除分享设置的设备尺寸覆盖，恢复源浏览器的原生视口。客户端模式会替换该标签已有的设备尺寸模拟。
 
 客户端视频跟随观看端像素比，最高 2 倍，编码单边上限 8192 像素、总计 3200 万像素；逻辑视口单边支持 1–8192 CSS 像素。大面板会降低像素密度以满足编码上限，更大的逻辑视口或编码器不支持的尺寸会明确报错。VP8 根据编码尺寸使用 2–16 Mbps、约 15 fps。采集可能提供比目标更少的原生像素，放大不能增加源细节。
 

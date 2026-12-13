@@ -88,7 +88,7 @@ browser-bridge-cli scroll down 500 -t 123
 browser-bridge-cli screenshot --long --max-height 12000 -t 123 -o long.png
 
 browser-bridge-cli share start                     # Returns all three viewer links
-browser-bridge-cli share links --tab 123 --resolution client
+browser-bridge-cli share links --tab 123 --resolution client  # Only the fixed tab follows the viewer
 ```
 
 </details>

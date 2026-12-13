@@ -389,6 +389,9 @@ const server = http.createServer(async (req, res) => {
 
       if (action === 'share.start' || action === 'share.links') {
         if (params?.resolution !== undefined && !['server', 'client'].includes(params.resolution)) throw new Error('Invalid resolution mode');
+        const { resolutionTarget = 'tab' } = params ?? {};
+        if (!['tab', 'active', 'browser', 'all'].includes(resolutionTarget)) throw new Error('Invalid resolution target');
+        if (params?.resolutionTarget !== undefined && !params.resolution) throw new Error('Resolution target requires a resolution mode');
         const mediaOrigin = shareMediaOrigin(params?.mediaOrigin);
         const embedOrigins = params?.embedOrigins === undefined ? undefined : shareEmbedOrigins(params.embedOrigins);
         const client = getReadyClient(clientId);
@@ -411,8 +414,7 @@ const server = http.createServer(async (req, res) => {
           const saved = shareDefinitions.get(identity.basePath);
           const authHash = loginHash ?? saved?.authHash;
           if (!localShareHost(HOST) && !authHash) throw new Error('Non-local listeners require --username and --password-env');
-          const resolution = params?.resolution ?? saved?.resolution ?? 'server';
-          return { mode, definition: { ...identity, clientName: client.name, ...target, authHash, resolution,
+          return { mode, definition: { ...identity, clientName: client.name, ...target, authHash,
             mediaOrigin: params?.mediaOrigin === undefined ? saved?.mediaOrigin : mediaOrigin,
             embedOrigins: embedOrigins ?? saved?.embedOrigins ?? [] } };
         });
@@ -423,9 +425,11 @@ const server = http.createServer(async (req, res) => {
           if (previous && (previous.authHash !== definition.authHash || previous.mediaOrigin !== definition.mediaOrigin)) {
             await liveShares.get(definition.basePath)?.stop();
           }
-          liveShares.get(definition.basePath)?.setResolution(definition.resolution);
-          shareDefinitions.set(definition.basePath, definition);
-          links[mode] = { path: definition.basePath, tabId: definition.tabId ?? null, resolution: definition.resolution, mediaOrigin: definition.mediaOrigin };
+          const requested = resolutionTarget === 'all' || resolutionTarget === mode ? params?.resolution : undefined;
+          const resolution = requested ?? shareDefinitions.get(definition.basePath)?.resolution ?? 'server';
+          if (requested) liveShares.get(definition.basePath)?.setResolution(requested);
+          shareDefinitions.set(definition.basePath, { ...definition, resolution });
+          links[mode] = { path: definition.basePath, tabId: definition.tabId ?? null, resolution, mediaOrigin: definition.mediaOrigin };
         }
         saveShares();
         sendJson(res, 200, { success: true, data: { clientId: client.id, links } });
@@ -491,6 +495,7 @@ const server = http.createServer(async (req, res) => {
       if (action === 'client.list') {
         const list = Array.from(clients.values()).map(c => ({
           id: c.id, name: c.name, paired: c.paired, active: c.id === activeClientId,
+          shareResolutionTarget: true,
         }));
         sendJson(res, 200, { success: true, data: list });
         return;

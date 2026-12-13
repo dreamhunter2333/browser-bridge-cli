@@ -1,6 +1,28 @@
 import { test, expect, type Locator } from '@playwright/test';
 import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { apiCall, generateCode, getExtensionPopup, launchBrowserWithExtension, runCli, startServer, stateEnv, stopServer } from './helpers';
+
+test('a scoped resolution change never reaches a legacy Bridge that would update every link', async () => {
+  const actions: string[] = [];
+  const legacy = createServer(async (req, res) => {
+    if (req.method === 'GET') return res.end('{}');
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    actions.push(JSON.parse(body).action);
+    res.end(JSON.stringify({ success: true, data: [{ id: 'a', active: true, paired: true }] }));
+  });
+  await new Promise<void>(resolve => legacy.listen(0, '127.0.0.1', resolve));
+  try {
+    const url = `http://127.0.0.1:${(legacy.address() as AddressInfo).port}`;
+    const result = await runCli(['--server', url, '--token', 'test', 'share', 'links', '--tab', '123', '--resolution', 'client']);
+    expect(result.code).not.toBe(0);
+    expect(result.stderr).toContain('restart the Bridge server');
+    expect(actions).toEqual(['client.list']);
+  } finally {
+    await new Promise<void>(resolve => legacy.close(() => resolve()));
+  }
+});
 
 test('CLI resolution modes adapt video, preserve clicks, switch live and restore source viewports', async ({ browser }) => {
   test.setTimeout(120000);
@@ -48,6 +70,9 @@ test('CLI resolution modes adapt video, preserve clicks, switch live and restore
     expect(await target.evaluate(() => innerHeight)).not.toBe(800);
     expect((await cli('--resolution', 'invalid')).code).not.toBe(0);
     expect((await apiCall(bridge.baseUrl, bridge.token, 'share.links', { tabId, resolution: 'invalid' })).body.success).toBe(false);
+    expect((await cli('--resolution-target', 'browser')).code).not.toBe(0);
+    expect((await cli('--resolution', 'client', '--resolution-target', 'invalid')).code).not.toBe(0);
+    expect((await apiCall(bridge.baseUrl, bridge.token, 'share.links', { tabId, resolution: 'client', resolutionTarget: 'invalid' })).body.success).toBe(false);
     const worker = source.serviceWorkers()[0];
     const zoom = (factor: number) => worker.evaluate(({ tabId, factor }) =>
       (globalThis as any).chrome.tabs.setZoom(tabId, factor), { tabId, factor });
@@ -103,7 +128,9 @@ test('CLI resolution modes adapt video, preserve clicks, switch live and restore
       await expect.poll(() => viewer.evaluate('frame?.height')).toBe(current.height);
       await clickTarget(canvas);
     }
-    expect((await cli('--resolution', 'client')).code).toBe(0);
+    const resized = await cli('--resolution', 'client');
+    expect(resized.code, resized.stderr).toBe(0);
+    expect(JSON.parse(resized.stdout).links).toEqual({ tab: { ...tab, resolution: 'client' }, active, browser: browserLink });
     for (const size of [{ width: 900, height: 650 }, { width: 480, height: 800 }, { width: 641, height: 479 }, { width: 1100, height: 720 }]) {
       await viewer.setViewportSize(size);
       await waitForSize(canvas, size);
@@ -124,7 +151,7 @@ test('CLI resolution modes adapt video, preserve clicks, switch live and restore
     }
     await target.evaluate(() => { document.body.style.background = '#182338'; });
     const saved = await cli();
-    expect(JSON.parse(saved.stdout).links.tab.resolution).toBe('client');
+    expect(JSON.parse(saved.stdout).links).toEqual(JSON.parse(resized.stdout).links);
     expect((await (await fetch(tab.url + 'status')).json()).resolution).toBe('client');
     await viewer.setViewportSize({ width: 800, height: 600 });
     await viewer.setViewportSize({ width: 1100, height: 720 });
@@ -132,6 +159,8 @@ test('CLI resolution modes adapt video, preserve clicks, switch live and restore
     await viewer.reload();
     await expect(viewer.locator('canvas')).toBeVisible();
     await expect.poll(() => viewer.locator('canvas').evaluate((c: HTMLCanvasElement) => c.width)).toBe(2200);
+    const browserMode = await cli('--resolution', 'client', '--resolution-target', 'browser');
+    expect(JSON.parse(browserMode.stdout).links).toMatchObject({ active, browser: { ...browserLink, resolution: 'client' } });
     await viewer.goto(browserLink.url);
     await viewer.locator(`[data-id="${tabId}"]`).click();
     await expect.poll(async () => {
@@ -146,14 +175,26 @@ test('CLI resolution modes adapt video, preserve clicks, switch live and restore
       const area = await viewer.locator('main').boundingBox();
       return await target.evaluate(() => innerHeight) === Math.round(area!.height);
     }).toBe(true);
+    const start = await runCli(['share', 'start', '--resolution', 'client', '--resolution-target', 'active'], stateEnv(bridge.stateDir));
+    expect(JSON.parse(start.stdout).links.active).toEqual({ ...active, resolution: 'client' });
     await viewer.goto(active.url);
     await expect(viewer.locator('canvas')).toBeVisible();
     await expect.poll(() => target.evaluate(() => ({ width: innerWidth, height: innerHeight }))).toEqual({ width: 1100, height: 720 });
     expect((await cli('--resolution', 'server')).code).toBe(0);
+    expect(await (await fetch(active.url + 'status')).json()).toMatchObject({ resolution: 'client', connected: true });
+    expect(await (await fetch(browserLink.url + 'status')).json()).toMatchObject({ resolution: 'client' });
+    await viewer.setViewportSize({ width: 920, height: 630 });
+    await waitForSize(canvas, { width: 920, height: 630 });
+    const reset = await cli('--resolution', 'server', '--resolution-target', 'active');
+    expect(JSON.parse(reset.stdout).links).toEqual({ tab, active, browser: { ...browserLink, resolution: 'client' } });
     await expect.poll(() => target.evaluate(() => innerWidth)).toBe(original.width);
     await expect.poll(() => headers.at(-1)?.viewportRevision).toBeUndefined();
-    expect((await cli('--resolution', 'client')).code).toBe(0);
-    await expect.poll(() => target.evaluate(() => innerWidth)).toBe(1100);
+    const all = await cli('--resolution', 'client', '--resolution-target', 'all');
+    expect(JSON.parse(all.stdout).links).toEqual({
+      tab: { ...tab, resolution: 'client' }, active: { ...active, resolution: 'client' }, browser: { ...browserLink, resolution: 'client' },
+    });
+    await waitForSize(canvas, { width: 920, height: 630 });
+    await viewer.setViewportSize({ width: 1100, height: 720 });
     const appOrigin = new URL(target.url()).origin;
     expect((await cli('--embed-origin', 'https://*.example.com')).code).not.toBe(0);
     expect((await cli('--embed-origin', appOrigin)).code).toBe(0);

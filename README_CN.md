@@ -88,7 +88,7 @@ browser-bridge-cli scroll down 500 -t 123
 browser-bridge-cli screenshot --long --max-height 12000 -t 123 -o long.png
 
 browser-bridge-cli share start                     # 返回三种观看链接
-browser-bridge-cli share links --tab 123 --resolution client
+browser-bridge-cli share links --tab 123 --resolution client  # 只将固定标签链接切换为客户端自适应
 ```
 
 </details>
