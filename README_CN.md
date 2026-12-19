@@ -4,7 +4,7 @@
 
 ![Browser Bridge 列出标签页，在标签页 42 点击收藏，再将更新后的页面保存为 screenshot.png](docs/browser-bridge-demo.gif)
 
-[English](README.md) · [快速开始](#快速开始) · [AI Agent 技能](#ai-agent-技能) · [命令参考](docs/commands_CN.md) · [文档导航](docs/README.md) · [版本发布](https://github.com/dreamhunter2333/browser-bridge-cli/releases)
+[English](README.md) · [快速开始](#快速开始) · [自适应远控](#自适应远控) · [AI Agent 技能](#ai-agent-技能) · [命令参考](docs/commands_CN.md) · [文档导航](docs/README.md) · [版本发布](https://github.com/dreamhunter2333/browser-bridge-cli/releases)
 
 ## 快速开始
 
@@ -64,6 +64,20 @@ browser-bridge-cli screenshot -t 42
 ```
 
 请把 `42` 换成实际标签页 ID，再根据查询结果替换 `#save`，确保只匹配一个可见按钮。点击成功只表示输入已发送。打开 `screenshot.png` 查看页面变化，或在脚本里用 [`wait` 和 `snapshot`](docs/automation_CN.md#页面命令) 验证结果。
+
+## 自适应远控
+
+开启 `--resolution client` 后，源标签页的视口会跟随观看窗口调整。留意这段 GitHub 仓库实录中的 **About** 区域。视口宽度从 **768 缩到 767 个 CSS 像素**时，GitHub 会把它从右侧栏移到文件列表上方。
+
+![共享的 GitHub 页面从 1280 × 720 缩到 390 × 844 再展开，蓝框标出 About 区域在双栏和单栏布局中的位置。](docs/browser-bridge-responsive.webp)
+
+把 `42` 换成实际标签页 ID，运行命令后打开返回的 `links.tab.url`，试着拖动观看窗口的边缘。
+
+```bash
+browser-bridge-cli share links --tab 42 --resolution client
+```
+
+默认只修改固定标签链接的分辨率模式。其他模式和嵌入方式见[实时远控指南](docs/tab-sharing_CN.md#分辨率模式与-app-嵌入)。
 
 ## AI Agent 技能
 

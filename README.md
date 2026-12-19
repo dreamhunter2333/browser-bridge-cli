@@ -4,7 +4,7 @@
 
 ![Browser Bridge lists open tabs, clicks Save in tab 42 and saves the updated page as screenshot.png](docs/browser-bridge-demo.gif)
 
-[中文](README_CN.md) · [Quick start](#quick-start) · [AI agent skills](#ai-agent-skills) · [Commands](docs/commands.md) · [All guides](docs/README.md) · [Releases](https://github.com/dreamhunter2333/browser-bridge-cli/releases)
+[中文](README_CN.md) · [Quick start](#quick-start) · [Tab sharing](#resize-a-shared-tab) · [AI agent skills](#ai-agent-skills) · [Commands](docs/commands.md) · [All guides](docs/README.md) · [Releases](https://github.com/dreamhunter2333/browser-bridge-cli/releases)
 
 ## Quick start
 
@@ -55,7 +55,7 @@ If the browser is missing, run `browser-bridge-cli info` and check the extension
 
 ## Target a specific tab
 
-Use `-t` with an ID from `tabs` to keep working on the same page while you switch tabs. In the animation, the page is tab `42` and its **Save** button has the ID `save`.
+Use `-t` with an ID from `tabs` to keep working on the same page while you switch tabs. In the opening animation, the page is tab `42` and its **Save** button has the ID `save`.
 
 ```bash
 browser-bridge-cli query "button" --in-viewport -t 42
@@ -64,6 +64,20 @@ browser-bridge-cli screenshot -t 42
 ```
 
 Substitute your own tab ID and a selector that matches one visible button. A successful click confirms that the input was sent. Check the result in `screenshot.png`, or use [`wait` and `snapshot`](docs/automation.md#page-commands) to verify it in a script.
+
+## Resize a shared tab
+
+With `--resolution client`, the source tab follows the viewer’s size. Watch **About** in this recording of the GitHub repository. When the viewport narrows from **768 to 767 CSS pixels**, GitHub moves it from the right sidebar to above the file list.
+
+![The shared GitHub page resizes from 1280 × 720 to 390 × 844 and back. A blue outline tracks the About section as the page switches to one column.](docs/browser-bridge-responsive.webp)
+
+Replace `42` with your tab ID, then open `links.tab.url` from the output and resize the viewer.
+
+```bash
+browser-bridge-cli share links --tab 42 --resolution client
+```
+
+Only the fixed-tab link changes resolution mode by default. See [live sharing](docs/tab-sharing.md#resolution-authority-and-embedded-apps) for other modes and embedding.
 
 ## AI agent skills
 
