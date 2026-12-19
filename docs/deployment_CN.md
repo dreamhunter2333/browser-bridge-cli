@@ -2,6 +2,12 @@
 
 [文档导航](README.md) · [English](deployment.md) · [快速开始](../README_CN.md#快速开始)
 
+## 安装方式
+
+在 macOS、Windows 或 Linux 上运行 `npm install -g browser-bridge-cli` 后，可直接使用下文命令。也可以跳过全局安装，把命令中的 `browser-bridge-cli` 换成 `npx browser-bridge-cli` 或 `bunx browser-bridge-cli`。
+
+如需手动安装扩展，从 [Releases](https://github.com/dreamhunter2333/browser-bridge-cli/releases) 下载最新的 `browser-bridge-extension-v*.zip` 并解压。打开 `chrome://extensions` 或 `edge://extensions`，启用**开发者模式**，点击**加载已解压的扩展程序**，选择解压目录或本仓库的 `extension/` 目录。更新后重新加载扩展。
+
 ## 本机部署与多浏览器
 
 启动 Bridge 并生成配对码：
@@ -128,7 +134,7 @@ Server token 可生成配对码、撤销客户端等；扩展 token 用于 WebSo
 | `offscreen` | 实时远控的浏览器原生编码。 |
 | `downloads` | 用户请求的原生下载查询、开始、暂停、继续和取消。 |
 
-白名单检查指定的标签页／页面操作及分组修改涉及的所有标签；标签页／分组元信息列表、网络及 Cookie 读取不在此检查范围。URL 加入白名单也不能解除浏览器原生限制。数据处理见[隐私政策](../PRIVACY.md)。
+白名单检查指定的标签页／页面操作及分组修改涉及的所有标签；标签页／分组元信息列表、网络及 Cookie 读取不在此检查范围。URL 加入白名单也不能解除浏览器原生限制。数据处理见[隐私政策](PRIVACY.md)。
 
 ## 常见问题
 

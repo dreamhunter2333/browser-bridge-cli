@@ -1,122 +1,50 @@
 # Browser Bridge CLI
 
-**Control the Chrome or Edge tabs you already have open.** Pair the extension once and use your existing login sessions from a terminal or AI agent, locally or from another machine.
+**Control your open Chrome or Edge tabs from a terminal or AI agent, using your existing logins.** Your browser stays on your computer, even when the agent runs on a remote server. Watch it work and take over the same tab at any time.
 
-![Browser Bridge lists open tabs, clicks Save in tab 42 and saves the updated page as screenshot.png](docs/browser-bridge-demo.gif)
+[中文](README_CN.md) · [Quick start](#quick-start) · [Live control](#resize-a-shared-tab) · [Commands](docs/commands.md)
 
-[中文](README_CN.md) · [Quick start](#quick-start) · [Tab sharing](#resize-a-shared-tab) · [AI agent skills](#ai-agent-skills) · [Commands](docs/commands.md) · [All guides](docs/README.md) · [Releases](https://github.com/dreamhunter2333/browser-bridge-cli/releases)
+![The CLI finds tab 42, clicks Save and captures a screenshot of the result](docs/browser-bridge-demo.gif)
+
+- **[Automate a workflow](docs/automation.md)** — Find controls by text or role, fill forms, upload files and wait for a report to finish before downloading it.
+- **[Debug a page](docs/commands.md)** — Inspect the DOM and network requests, run JavaScript or CDP commands and capture the result as a long screenshot or PDF.
+- **[Work across machines](docs/deployment.md#remote-setup)** — Switch between paired browsers from one terminal. Target a tab by ID so you can keep browsing in another tab.
 
 ## Quick start
 
-The npm examples use **Node.js 20+** with **Chrome or Edge** on macOS, Windows or Linux. If the browser runs on another machine, follow the [remote setup guide](docs/deployment.md#remote-setup).
-
-### 1. Install the CLI and extension
+Install the [Browser Bridge extension](https://chromewebstore.google.com/detail/browser-bridge/cmakbjpcmibhleibmgaiflpoencnelol) in Chrome or Edge. On the same computer, run this command with Node.js 20+.
 
 ```bash
-npm install -g browser-bridge-cli
+npx browser-bridge-cli pair
 ```
 
-Install [Browser Bridge from the Chrome Web Store](https://chromewebstore.google.com/detail/browser-bridge/cmakbjpcmibhleibmgaiflpoencnelol) in the browser profile you want to control.
-
-<details>
-<summary>Use npx or Bun, or load the extension manually</summary>
-
-To skip the global install, replace `browser-bridge-cli` with `npx browser-bridge-cli` or `bunx browser-bridge-cli`. We recommend [Bun 1.5 for development](docs/development.md#build-and-test).
-
-The CLI and extension ship independently. To load the extension manually, download and unzip the newest `browser-bridge-extension-v*.zip` from [Releases](https://github.com/dreamhunter2333/browser-bridge-cli/releases). Open `chrome://extensions` or `edge://extensions`, enable **Developer mode**, select **Load unpacked** and choose the extracted folder or this repository’s `extension/` directory. Reload the extension after updating it.
-
-</details>
-
-### 2. Pair your browser
+Enable the extension, enter the six-digit code from your terminal and click **Pair browser**. Once you see **Connected**, switch to a regular web page. Read its accessibility tree and save a full-page screenshot.
 
 ```bash
-browser-bridge-cli pair
+npx browser-bridge-cli snapshot
+npx browser-bridge-cli screenshot --full -o page.png
 ```
 
-With the default local settings, `pair` starts the Bridge if needed and prints a **six-digit code**. Each code works once and expires after five minutes.
+## Give your agent a task
 
-1. Open the Browser Bridge extension and turn it on.
-2. Keep **Bridge server** set to `ws://127.0.0.1:52853/ext`.
-3. Enter the code, click **Pair browser** and wait for **Connected**.
-
-### 3. Capture your first tab
-
-Switch to a regular web page in the paired browser. Chrome and Edge restrict access to internal pages and the extension store.
+Install the [browser control skill](skills/browser-bridge-cli/SKILL.md) with Node.js 22.20+ and try the prompt below.
 
 ```bash
-browser-bridge-cli tabs
-browser-bridge-cli eval document.title
-browser-bridge-cli screenshot -o page.png
+npx skills add dreamhunter2333/browser-bridge-cli --skill browser-bridge-cli
 ```
 
-`tabs` marks the active tab in each window with `*`. Check the printed title, then look for `Saved to page.png` in the terminal. The file is in your current directory.
-
-If the browser is missing, run `browser-bridge-cli info` and check the extension switch and server address. See [troubleshooting](docs/deployment.md#troubleshooting).
-
-## Target a specific tab
-
-Use `-t` with an ID from `tabs` to keep working on the same page while you switch tabs. In the opening animation, the page is tab `42` and its **Save** button has the ID `save`.
-
-```bash
-browser-bridge-cli query "button" --in-viewport -t 42
-browser-bridge-cli click "#save" -t 42
-browser-bridge-cli screenshot -t 42
-```
-
-Substitute your own tab ID and a selector that matches one visible button. A successful click confirms that the input was sent. Check the result in `screenshot.png`, or use [`wait` and `snapshot`](docs/automation.md#page-commands) to verify it in a script.
+> In the GitHub repository I have open, find the latest failed Actions run. Expand the failed step, take a screenshot of the error and explain what went wrong. Leave the tab on the error so I can take over.
 
 ## Resize a shared tab
 
-With `--resolution client`, the source tab follows the viewer’s size. Watch **About** in this recording of the GitHub repository. When the viewport narrows from **768 to 767 CSS pixels**, GitHub moves it from the right sidebar to above the file list.
-
-![The shared GitHub page resizes from 1280 × 720 to 390 × 844 and back. A blue outline tracks the About section as the page switches to one column.](docs/browser-bridge-responsive.webp)
-
-Replace `42` with your tab ID, then open `links.tab.url` from the output and resize the viewer.
-
 ```bash
-browser-bridge-cli share links --tab 42 --resolution client
+npx browser-bridge-cli share links --resolution client
 ```
 
-Only the fixed-tab link changes resolution mode by default. See [live sharing](docs/tab-sharing.md#resolution-authority-and-embedded-apps) for other modes and embedding.
+Open `links.tab.url` from the output to click, scroll and type in the [live viewer](docs/tab-sharing.md). Resize the viewer and the source page reflows. Watch GitHub’s **About** section move from the right sidebar to the top of the file list.
 
-## AI agent skills
+![A live GitHub page resizes from 1280 × 720 to 390 × 844 and back. A blue outline tracks the About section.](docs/browser-bridge-responsive.webp)
 
-After pairing, install the [browser control skill](skills/browser-bridge-cli/SKILL.md) for Claude Code, Codex or both. The [skills installer](https://github.com/vercel-labs/skills#quick-start) requires Node.js 22.20+. Keep only the agents you use and add `-g` for a global install.
+Only pair clients you trust. A viewer link also grants control of the signed-in page. [Review access permissions](docs/deployment.md#permissions-and-boundaries)
 
-```bash
-npx skills add dreamhunter2333/browser-bridge-cli --skill browser-bridge-cli -a claude-code codex
-```
-
-Try asking your agent to do something read-only first.
-
-> Find the tab titled “Release notes”, summarize the changes and save a full-page screenshot as notes.png. Leave the tab open.
-
-<details>
-<summary>Turn a recurring website task into a reusable skill</summary>
-
-Install the [website workflow skill generator](skills/browser-bridge-cli-skill-generator/SKILL.md) to document a sequence of browser actions for your agent.
-
-```bash
-npx skills add dreamhunter2333/browser-bridge-cli --skill browser-bridge-cli-skill-generator -a claude-code codex
-```
-
-</details>
-
-## More workflows
-
-| Task | Where to start |
-| --- | --- |
-| [Organize tabs and windows](docs/commands.md#tabs-and-groups) | Find ungrouped tabs with `tabs --group -1`, group related pages and move groups between windows. |
-| [Automate a page](docs/automation.md) | Inspect the accessibility tree, fill forms, send keyboard input, wait for results and handle files or dialogs. |
-| [Capture a long page](docs/commands.md#screenshots-pdf-network-and-cookies) | Use `screenshot --full`, stitch a scrolling page with `--long`, capture a region or export a PDF. |
-| [Inspect a session](docs/commands.md) | Query the DOM, run JavaScript, inspect network logs and cookies, or send CDP commands and read events. |
-| [Control a tab remotely](docs/tab-sharing.md) | Run `share start` for fixed-tab, follow-active and selectable-tab links. Viewers can send input and optionally use [audio and devices](docs/tab-sharing.md#optional-audio-and-devices). |
-| [Switch browsers](docs/deployment.md) | Pair multiple browsers, list them with `clients` and select one with `switch`. |
-
-Run `browser-bridge-cli --help` to list commands or `browser-bridge-cli screenshot --help` to see the options for one command.
-
-## Access and privacy
-
-Only pair clients you trust with your signed-in browser. The extension’s site whitelist covers page actions and group changes. Tab and group listings, network logs and cookie reads are outside its scope. Turn off the extension to disconnect.
-
-[Permissions](docs/deployment.md#permissions-and-boundaries) · [Privacy policy](PRIVACY.md) · [Development and releases](docs/development.md) · MIT License
+[All guides](docs/README.md) · [Deployment and troubleshooting](docs/deployment.md) · [Privacy](docs/PRIVACY.md) · MIT

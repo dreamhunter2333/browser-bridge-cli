@@ -2,6 +2,12 @@
 
 [Documentation](README.md) · [中文](deployment_CN.md) · [Quick start](../README.md#quick-start)
 
+## Installation options
+
+On macOS, Windows or Linux, run `npm install -g browser-bridge-cli` to use the commands below as written. To skip the global install, replace `browser-bridge-cli` with `npx browser-bridge-cli` or `bunx browser-bridge-cli`.
+
+To install the extension manually, unzip the latest `browser-bridge-extension-v*.zip` from [Releases](https://github.com/dreamhunter2333/browser-bridge-cli/releases). Open `chrome://extensions` or `edge://extensions`, enable **Developer mode**, click **Load unpacked** and select the extracted folder or this repository’s `extension/` directory. Reload the extension after updating it.
+
 ## Local setup and multiple browsers
 
 Start the Bridge and generate a pairing code:
@@ -128,7 +134,7 @@ Pairing is rate limited: HTTP five attempts/minute/IP, WebSocket five failed att
 | `offscreen` | Browser-native encoding for live sharing. |
 | `downloads` | User-requested native download listing, start, pause, resume and cancel. |
 
-The whitelist checks configured tab/page actions and all tabs affected by group mutations. Tab/group metadata listing and network/cookie retrieval are outside that check. Browser-native restrictions still apply even when a URL is whitelisted. Read the [privacy policy](../PRIVACY.md) for data handling.
+The whitelist checks configured tab/page actions and all tabs affected by group mutations. Tab/group metadata listing and network/cookie retrieval are outside that check. Browser-native restrictions still apply even when a URL is whitelisted. Read the [privacy policy](PRIVACY.md) for data handling.
 
 ## Troubleshooting
 

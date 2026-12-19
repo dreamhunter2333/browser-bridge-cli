@@ -16,16 +16,15 @@ Start with the README to install and pair. Choose a guide below for detailed usa
 
 ## Repository references / 仓库参考
 
-- [Privacy policy / 隐私政策](../PRIVACY.md)
-- [Contributor and agent instructions / 开发约定](../CLAUDE.md)
+- [Privacy policy / 隐私政策](PRIVACY.md)
+- [Contributor and agent instructions / 开发约定](../AGENTS.md)
 - [Browser control skill / 浏览器控制技能](../skills/browser-bridge-cli/SKILL.md)
 - [Workflow skill generator / 工作流技能生成器](../skills/browser-bridge-cli-skill-generator/SKILL.md)
-- [Linux.do reader example / Linux.do 阅读技能示例](../skills/linuxdo-comment-reader/SKILL.md)
 
 ## Documentation layout / 维护约定
 
 - README: installation, feature overview and guide links. / 首页只保留安装、功能总览与文档入口。
 - Topic guides: runnable examples and behavior limits. / 专题负责可执行示例与行为边界。
 - CLI `--help`: complete option names and defaults. / 完整参数名与默认值以 CLI 帮助为准。
-- Skills: self-contained agent workflows; contributor instructions: repository rules. / 技能保持可独立安装，开发约定集中在 CLAUDE.md。
+- Skills: self-contained agent workflows; contributor instructions: repository rules. / 技能保持可独立安装，开发约定集中在 AGENTS.md。
 - Keep paired English/Chinese guides and relative links in sync when changing features. / 功能变化时同步中英文专题及相对链接。
