@@ -11,7 +11,7 @@ browser-bridge-cli server start
 browser-bridge-cli server gen-pair
 ```
 
-打开扩展弹窗并启用扩展，服务器地址设为 `ws://127.0.0.1:52853/ext`，输入配对码并点击 **Pair**。不带远程服务器的 `pair` 也是生成扩展配对码的快捷方式。每个浏览器或远程 CLI 单独使用一个码，每码仅可用一次，5 分钟过期。
+打开扩展弹窗并启用扩展，服务器地址设为 `ws://127.0.0.1:52853/ext`，输入配对码并点击 **Pair browser**。不带远程服务器的 `pair` 也是生成扩展配对码的快捷方式。每个浏览器或远程 CLI 单独使用一个码，每码仅可用一次，5 分钟过期。
 
 ```bash
 browser-bridge-cli info

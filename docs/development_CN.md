@@ -41,7 +41,7 @@ DOM 操作光标不拦截输入，通过 closed shadow root 和 manual popover �
 
 ## 构建与测试
 
-安装依赖并构建：
+本地开发推荐使用 Bun 1.5.0，与测试和 npm 发布工作流保持一致。发布到 npm 的 CLI 和 Bridge 服务端仍以 Node.js 为运行环境。
 
 ```bash
 bun install

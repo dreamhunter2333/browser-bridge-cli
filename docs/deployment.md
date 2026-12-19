@@ -11,7 +11,7 @@ browser-bridge-cli server start
 browser-bridge-cli server gen-pair
 ```
 
-In the extension popup, enable the extension, set `ws://127.0.0.1:52853/ext`, enter the code and click **Pair**. `pair` without a remote server is also a shortcut to generate an extension pairing code. Generate a new code for every browser or remote CLI; each is single-use and expires in five minutes.
+In the extension popup, enable the extension, set `ws://127.0.0.1:52853/ext`, enter the code and click **Pair browser**. `pair` without a remote server is also a shortcut to generate an extension pairing code. Generate a new code for every browser or remote CLI; each is single-use and expires in five minutes.
 
 ```bash
 browser-bridge-cli info

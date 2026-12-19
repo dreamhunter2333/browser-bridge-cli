@@ -41,7 +41,7 @@ The extension's DOM cursor is click-through, uses a closed shadow root and a man
 
 ## Build and test
 
-Install dependencies and build:
+Use Bun 1.5.0 to match the test and npm publishing workflows. The build targets Node.js for the published CLI and Bridge server.
 
 ```bash
 bun install
