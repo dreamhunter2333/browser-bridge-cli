@@ -27,7 +27,7 @@ npx browser-bridge-cli screenshot --full -o page.png
 
 ## 让 Agent 操作浏览器
 
-安装[浏览器控制技能](skills/browser-bridge-cli/SKILL.md)（安装器需要 Node.js 22.20+），然后试试这个任务。
+支持 MCP 的客户端可[通过 HTTP 或 SSE 连接现有 Bridge](docs/deployment_CN.md#mcp)。能运行命令的 Agent 也可以安装[浏览器控制技能](skills/browser-bridge-cli/SKILL.md)（安装器需要 Node.js 22.20+），然后试试这个任务。
 
 ```bash
 npx skills add dreamhunter2333/browser-bridge-cli --skill browser-bridge-cli

@@ -27,7 +27,7 @@ npx browser-bridge-cli screenshot --full -o page.png
 
 ## Give your agent a task
 
-Install the [browser control skill](skills/browser-bridge-cli/SKILL.md) with Node.js 22.20+ and try the prompt below.
+For MCP clients, [connect to the running Bridge over HTTP or SSE](docs/deployment.md#mcp). For agents that run CLI commands, install the [browser control skill](skills/browser-bridge-cli/SKILL.md) with Node.js 22.20+ and try the prompt below.
 
 ```bash
 npx skills add dreamhunter2333/browser-bridge-cli --skill browser-bridge-cli

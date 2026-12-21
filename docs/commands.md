@@ -17,7 +17,7 @@ Examples use `browser-bridge-cli`; `npx browser-bridge-cli` and `bunx browser-br
 | Native protocol | `cdp <method> [params]`, `cdp-events`, `detach` |
 | [Live sharing](tab-sharing.md) | `share start`, `share links`, `share status <url>`, `share stop <url>` |
 | [Pairing and controls](deployment.md) | `pair`, `unpair`, `disable`, `whitelist` |
-| [Server](deployment.md) | `server start`, `stop`, `status`, `gen-pair`, `install-service` |
+| [Server](deployment.md) | `server start`, `stop`, `status`, `gen-pair`, [`mcp-token [--rotate]`](deployment.md#mcp), `install-service` |
 | [Configuration](deployment.md) | `config get`, `set <key> <value>`, `reset` |
 
 Run `<command> --help` for its complete syntax. Global options are `-s, --server <url>` and `--token <token>`; they apply to browser commands, while `server ...` operates on the local server machine.

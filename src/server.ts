@@ -5,8 +5,9 @@ import * as os from 'node:os';
 import { WebSocketServer, WebSocket } from 'ws';
 import { randomUUID, randomInt, createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
+import { authenticateMcp } from './mcp-token.js';
 import { startShare, shareIdentity } from './share.js';
-import { localShareHost, shareAccess, sendShareView, shareEmbedOrigins, shareMediaOrigin } from './share-access.js';
+import { localShareHost, validRequestSource, shareAccess, sendShareView, shareEmbedOrigins, shareMediaOrigin } from './share-access.js';
 
 // --- CLI args ---
 
@@ -260,7 +261,38 @@ async function openShare(definition: ShareDefinition) {
 }
 function requestedShare(url = '') { return [...shareDefinitions.values()].find(d => url.startsWith(d.basePath)); }
 
+function mcpBrowser() {
+  const client = getReadyClient();
+  if (!client) throw new Error('No connected browser');
+  return {
+    clientId: client.id,
+    async send(action: string, params: Record<string, unknown> = {}) {
+      const result = await sendToClient(client, action, params) as { success: boolean; data?: unknown; error?: string };
+      if (!result.success) throw new Error(result.error || 'Browser command failed');
+      return result.data;
+    },
+  };
+}
+
 const server = http.createServer(async (req, res) => {
+  if (/^\/(mcp|sse|messages)(?:\?|$)/.test(req.url ?? '')) {
+    try {
+      if (!validRequestSource(req, HOST) || req.headers['sec-fetch-site'] === 'cross-site') {
+        res.writeHead(403).end();
+        return;
+      }
+      if (!authenticateMcp(req.headers.authorization)) {
+        res.writeHead(401, { 'WWW-Authenticate': 'Bearer realm="Browser Bridge MCP"' }).end();
+        return;
+      }
+      const { handleMcp } = await import('./mcp.js');
+      await handleMcp(req, res, mcpBrowser);
+    } catch {
+      if (!res.headersSent) res.writeHead(500);
+      res.end();
+    }
+    return;
+  }
   if (req.url?.startsWith('/share/')) {
     const definition = requestedShare(req.url);
     if (!definition) { sendJson(res, 404, { error: 'Unknown share' }); return; }

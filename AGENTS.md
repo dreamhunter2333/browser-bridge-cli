@@ -37,6 +37,7 @@ git tag extension-vX.Y.Z             # Extension ZIP
 - `src/groups.ts` — tab group commands, browser pinning, metadata and membership.
 - `src/client.ts` — CLI config resolution, local server auto-start, HTTP request helpers.
 - `src/server.ts` — HTTP API, WebSocket broker, pairing, auth, active client routing.
+- `src/mcp.ts` / `src/mcp-token.ts` — MCP tools, HTTP and legacy SSE transports, dedicated bearer authentication.
 - `src/share-cli.ts` / `src/share.ts` / `src/share-view.ts` — share commands, live sessions and viewer.
 - `src/share-access.ts` / `src/share-geometry.ts` — share authentication, embedding rules and input coordinates.
 - `extension/capture.js` — zoom compensation, viewport emulation and frame capture.
@@ -64,7 +65,7 @@ Primary browser commands:
 
 Management commands:
 
-- `server start|stop|status|gen-pair|install-service`
+- `server start|stop|status|gen-pair|mcp-token|install-service`
 - `config get|set|reset`
 
 CLI config precedence is explicit flags, environment variables, saved config, then local server state.
@@ -75,6 +76,7 @@ State lives under `~/.browser-bridge/`:
 
 - `state.json` — server token, host, port.
 - `token` — server token for quick local reads.
+- `mcp-token` — MCP-only bearer, created by `server mcp-token` and replaced with `--rotate`.
 - `tokens.json` — extension/CLI client tokens keyed by client name.
 - `config.json` — CLI persistent config (`server`, `token`, `name`).
 - `server.pid` — local server PID.
@@ -87,6 +89,8 @@ Auth model:
 3. Extension or remote CLI submits the code and receives a client UUID token.
 4. All CLI HTTP calls authenticate with `X-Browser-Bridge`.
 5. Client tokens can execute browser commands; only the server token can generate pairing codes.
+
+MCP requires its own bearer token on `/mcp`, `/sse` and `/messages`, including loopback. Keep MCP credentials separate from CLI and extension tokens.
 
 ## Architecture Notes
 

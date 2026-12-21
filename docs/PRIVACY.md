@@ -1,12 +1,12 @@
 # Privacy Policy
 
-Browser Bridge lets a user connect a paired CLI to their own Chrome or Edge tabs for debugging and automation tasks.
+Browser Bridge lets a user connect a CLI or authorized MCP client to their own Chrome or Edge tabs for debugging and automation tasks.
 
 ## Data Collection
 
 Browser Bridge does not collect, sell, or share user data with the extension author or any third-party service.
 
-The extension can access browser data only to perform commands requested by the user through their paired Bridge Server and CLI. Depending on the command, this may include:
+The extension can access browser data only to perform commands requested by the user through their paired Bridge Server. Depending on the command, this may include:
 
 - Tab metadata such as URL, title, active state, tab id, window id, and group membership; group titles, colors, and collapsed state.
 - Page content returned by JavaScript evaluation or DOM query commands.
@@ -21,6 +21,8 @@ The extension can access browser data only to perform commands requested by the 
 Command results are sent from the browser extension to the Bridge Server configured by the user. By default, the Bridge Server runs locally at `127.0.0.1`.
 
 If the user configures a remote Bridge Server, browser data may be transmitted to that user-configured server. Browser Bridge does not transmit data to servers operated by the extension author.
+
+When the user authorizes an MCP client, the Bridge returns requested tab details, page snapshots, screenshots and action results to that client. The client may pass this information to its AI provider according to its own configuration and privacy policy.
 
 When the user creates a live share, the configured Bridge Server relays page frames to connected viewers and viewer input to the source browser. Share access uses the server's configured viewer authentication; sharing outside loopback requires a username and password. Users choose the server and who can access the share.
 
@@ -38,7 +40,7 @@ The extension stores the following data in `chrome.storage.local`:
 - Operation cursor visibility preference.
 
 The CLI and Bridge Server store their local state under `~/.browser-bridge/`.
-This includes pairing credentials, CLI configuration, and saved share definitions and login settings.
+This includes pairing credentials, an optional MCP token, CLI configuration, and saved share definitions and login settings.
 
 ## Permissions
 
@@ -54,7 +56,7 @@ Browser Bridge requests only the permissions needed for its browser-control purp
 
 ## Limited Use
 
-Browser Bridge uses browser data only to provide user-requested browser debugging and automation features through the paired CLI and Bridge Server.
+Browser Bridge uses browser data only to provide user-requested browser debugging and automation features through the paired Bridge Server.
 
 Browser Bridge does not sell user data, use user data for advertising, transfer user data for unrelated purposes, or use user data to determine creditworthiness or lending eligibility.
 

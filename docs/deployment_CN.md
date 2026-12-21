@@ -30,6 +30,29 @@ browser-bridge-cli disable
 
 将 `CLIENT_ID` 换成 `clients` 返回的 ID，普通命令发往活跃客户端。标签页／分组 ID 属于该浏览器会话。白名单、扩展配对、操作光标显隐、空闲时间和失败阈值在弹窗中管理；`whitelist` 只查看设置，`disable` 断开所选扩展，需重新启用后连接。
 
+## MCP
+
+先配对浏览器扩展。MCP 复用 Bridge 的端口，从旧版本升级后需重启 Bridge。在 Bridge 所在机器上，用运行服务的用户执行以下命令。
+
+```bash
+browser-bridge-cli server mcp-token
+```
+
+首次执行会生成令牌，以后执行会显示同一个令牌。在 MCP 客户端里选择通过 URL 添加服务器。
+
+| 配置项 | 填写内容 |
+| --- | --- |
+| 传输方式 | Streamable HTTP |
+| URL | `http://127.0.0.1:52853/mcp` |
+| 认证方式 | Bearer Token |
+| Token | 只粘贴命令输出的令牌。 |
+
+如果客户端使用自定义请求头，填 `Authorization: Bearer <MCP_TOKEN>`。旧版 SSE 客户端使用 `http://127.0.0.1:52853/sse`，建立事件流和发送消息时都要带上同一请求头。自定义端口时替换 52853。远程连接请使用 HTTPS 或 SSH 隧道。
+
+本机也需要专用 MCP 令牌。不要把令牌放进 URL 或日志。CLI 管理令牌、浏览器配对码和客户端令牌均无法用于 MCP。执行 `browser-bridge-cli server mcp-token --rotate` 后，旧令牌立即无法发起新请求，所有客户端都需更新令牌并重新连接。
+
+先调用 `browser_tabs`，将目标 `tabId` 传给 `browser_snapshot`。把返回的 `ref`（如 `@42`）作为 `selector` 传给 `browser_click` 或 `browser_fill`。还可以打开、跳转、激活和关闭标签页，发送按键、滚动、等待元素并获取 PNG 截图。MCP 使用 CLI 当前选中的已配对浏览器，能读取和修改已登录页面，请只连接可信客户端。
+
 ## 远程部署
 
 CLI、Bridge Server、浏览器扩展可同机，也可分布在两台或三台机器。下文的 `bridge-host` 需替换为 Bridge 机器可访问的主机名／IP。
@@ -111,6 +134,7 @@ Linux 可通过 `server install-service` 安装 systemd 用户服务，通过 `s
 | 文件 | 用途 |
 | --- | --- |
 | `state.json`、`token` | 本地服务器地址及管理 token。 |
+| `mcp-token` | 由 `server mcp-token` 创建的 MCP 专用令牌。 |
 | `tokens.json` | 服务器管理的配对客户端凭据。 |
 | `config.json` | CLI 的服务器 URL、client token 与名称。 |
 | `server.pid` | 本地服务器进程 ID。 |

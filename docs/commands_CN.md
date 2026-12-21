@@ -17,7 +17,7 @@
 | 原生协议 | `cdp <method> [params]`、`cdp-events`、`detach` |
 | [实时远控](tab-sharing_CN.md) | `share start`、`share links`、`share status <url>`、`share stop <url>` |
 | [配对与控制](deployment_CN.md) | `pair`、`unpair`、`disable`、`whitelist` |
-| [服务器](deployment_CN.md) | `server start`、`stop`、`status`、`gen-pair`、`install-service` |
+| [服务器](deployment_CN.md) | `server start`、`stop`、`status`、`gen-pair`、[`mcp-token [--rotate]`](deployment_CN.md#mcp)、`install-service` |
 | [配置](deployment_CN.md) | `config get`、`set <key> <value>`、`reset` |
 
 完整语法用 `<command> --help` 查看。全局选项为 `-s, --server <url>` 和 `--token <token>`，用于浏览器命令；`server ...` 操作的是本机服务器。

@@ -44,15 +44,17 @@ export function localShareHost(host: string) {
   return ['127.0.0.1', 'localhost', '::1'].includes(host);
 }
 
+export function validRequestSource(req: IncomingMessage, bindHost: string) {
+  const { host, origin } = req.headers;
+  if (!host) return false;
+  if (localShareHost(bindHost) && !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host)) return false;
+  if (origin !== undefined && origin !== 'http://' + host && origin !== 'https://' + host) return false;
+  return req.headers['sec-fetch-site'] !== 'cross-site' || req.method === 'GET';
+}
+
 export function shareAccess(req: IncomingMessage, bindHost: string, credentials?: Buffer): number {
+  if (!validRequestSource(req, bindHost)) return 403;
   const localOnly = localShareHost(bindHost);
-  let host: URL;
-  try { host = new URL('http://' + req.headers.host); } catch { return 403; }
-  if (localOnly && !['localhost', '127.0.0.1', '[::1]'].includes(host.hostname)) return 403;
-  if (req.headers.origin) {
-    try { if (new URL(req.headers.origin).host !== host.host) return 403; } catch { return 403; }
-  }
-  if (req.headers['sec-fetch-site'] === 'cross-site' && req.method !== 'GET') return 403;
   if (!credentials) return localOnly ? 200 : 403;
   const header = req.headers.authorization || '';
   if (!header.startsWith('Basic ')) return 401;

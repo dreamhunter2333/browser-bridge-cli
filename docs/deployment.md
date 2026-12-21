@@ -30,6 +30,29 @@ browser-bridge-cli disable
 
 Replace `CLIENT_ID` with an ID from `clients`. The active client routes normal commands. Tab/group IDs are specific to that browser session. Manage whitelist patterns, extension pairing, operation cursor visibility, idle timeout and failure thresholds from the popup; `whitelist` only displays settings. `disable` disconnects the selected extension until enabled again.
 
+## MCP
+
+Pair the extension first. MCP runs on the existing Bridge port. Restart the Bridge after upgrading from a version without MCP support. On the Bridge machine, run the following command as the user who runs the server.
+
+```bash
+browser-bridge-cli server mcp-token
+```
+
+The first run creates a token. Later runs print the same token. In your MCP client, add a server by URL.
+
+| Setting | Value |
+| --- | --- |
+| Transport | Streamable HTTP |
+| URL | `http://127.0.0.1:52853/mcp` |
+| Authentication | Bearer Token |
+| Token | Paste only the command output. |
+
+If your client uses custom headers, set `Authorization: Bearer <MCP_TOKEN>`. For legacy SSE clients, use `http://127.0.0.1:52853/sse` and send the same header on both the event stream and message requests. Replace the port if needed. For remote access, use HTTPS or an SSH tunnel.
+
+Even localhost requires the dedicated MCP token. Keep it out of URLs and logs. The CLI admin token, browser pairing code and paired client credentials do not work here. Run `browser-bridge-cli server mcp-token --rotate` to invalidate the previous token for new requests, then reconnect all clients with the new value.
+
+Start with `browser_tabs`, then pass a `tabId` to `browser_snapshot`. Use a returned `ref` such as `@42` as the `selector` for `browser_click` or `browser_fill`. Other tools open, navigate, activate and close tabs, press keys, scroll, wait for elements and return PNG screenshots. The active paired browser is selected by the CLI. MCP clients can read and change signed-in pages. Only connect trusted clients.
+
 ## Remote setup
 
 CLI, Bridge Server and browser extension can run together, on two machines, or on three machines. Replace `bridge-host` below with the Bridge machine's reachable hostname/IP.
@@ -111,6 +134,7 @@ State is under `~/.browser-bridge/`:
 | File | Purpose |
 | --- | --- |
 | `state.json`, `token` | Local server address and admin token. |
+| `mcp-token` | MCP-only bearer token created by `server mcp-token`. |
 | `tokens.json` | Paired client credentials managed by the server. |
 | `config.json` | CLI server URL, client token and name. |
 | `server.pid` | Local server process ID. |

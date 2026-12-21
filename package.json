@@ -1,6 +1,6 @@
 {
   "name": "browser-bridge-cli",
-  "version": "0.1.15",
+  "version": "0.1.16",
   "description": "Control Chrome/Edge browser via CLI through a browser extension",
   "type": "module",
   "bin": {
@@ -19,11 +19,13 @@
   },
   "dependencies": {},
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@playwright/test": "^1.60.0",
     "@types/ws": "^8.5.0",
     "commander": "^12.1.0",
     "pngjs": "^7.0.0",
-    "ws": "^8.17.0"
+    "ws": "^8.17.0",
+    "zod": "^4.6.7"
   },
   "repository": {
     "type": "git",

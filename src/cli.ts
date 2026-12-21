@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 import { program } from 'commander';
 import { registerShareCommands } from './share-cli.js';
-import { request, health, ensureServer, getActiveClientId, setGlobalOpts, resolveConfig, pairWithServer, saveConfig, loadConfigFile, resetConfig, isLocalServer, STATE_DIR } from './client.js';
+import { mcpToken } from './mcp-token.js';
+import { readPackageVersion, request, health, ensureServer, getActiveClientId, setGlobalOpts, resolveConfig, pairWithServer, saveConfig, loadConfigFile, resetConfig, isLocalServer, STATE_DIR } from './client.js';
 import { parseId, registerGroupCommands } from './groups.js';
-import { registerPageCommands, resolvePageSelector, domHelpers } from './page.js';
+import { registerPageCommands, visibilityHelpers, clickPage, scrollPage, moveToInput, sendInputPair, type InputPoint, type Target } from './page.js';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import * as fs from 'node:fs';
@@ -24,19 +25,6 @@ function prompt(question: string): Promise<string> {
       resolve(answer.trim());
     });
   });
-}
-
-function readPackageVersion(): string {
-  try {
-    const cliDir = path.dirname(fileURLToPath(import.meta.url));
-    const packagePath = path.resolve(cliDir, '../package.json');
-    const packageJson = JSON.parse(fs.readFileSync(packagePath, 'utf-8')) as { version?: string };
-
-    if (packageJson.version) return packageJson.version;
-    return '0.0.0';
-  } catch {
-    return '0.0.0';
-  }
 }
 
 type ScreenshotClipOptions = {
@@ -131,14 +119,6 @@ async function getPageMetrics(tabId: number | undefined): Promise<PageMetrics> {
   return JSON.parse(value) as PageMetrics;
 }
 
-const visibilityHelpers = `
-  ${domHelpers}
-  const visible = el => el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
-    && Array.from(el.getClientRects()).some(r => r.width > 0 && r.height > 0);
-  const inViewport = el => Array.from(el.getClientRects()).some(r =>
-    r.width > 0 && r.height > 0 && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight);
-`;
-
 function buildQueryExpression(selector: string, limit?: number, visible = false, inViewport = false): string {
   const safeLimit = Number.isFinite(limit) ? limit as number : 50;
   return `JSON.parse(JSON.stringify((() => {
@@ -165,19 +145,17 @@ function buildQueryExpression(selector: string, limit?: number, visible = false,
 }
 
 type InputOptions = { tab?: number; keepAttached?: boolean; x?: string; y?: string };
-type InputPoint = { x: number; y: number };
-type InputTarget = { tab: number; clientId: string };
 
 function inputNumber(value: string, name: string): number {
   if (!value.trim() || !Number.isFinite(Number(value))) throw new Error(`Invalid ${name}: ${value}`);
   return Number(value);
 }
 
-async function withInput(opts: InputOptions, action: (target: InputTarget) => Promise<void>) {
+async function withInput(opts: InputOptions, action: (target: Target) => Promise<void>) {
   if (opts.tab != null && (!Number.isSafeInteger(opts.tab) || opts.tab < 0)) throw new Error('Invalid tab ID');
   const clientId = await getActiveClientId();
   const tab = opts.tab ?? (await request('tabs.current', {}, clientId) as { id: number }).id;
-  const target = { tab, clientId };
+  const target = { tabId: tab, clientId, send: request };
   try {
     await action(target);
     out({ ok: true });
@@ -193,52 +171,6 @@ function readInputCoordinates(selector: string | undefined, opts: InputOptions):
   const x = inputNumber(opts.x, 'x'), y = inputNumber(opts.y, 'y');
   if (x < 0 || y < 0) throw new Error('Coordinates must be non-negative viewport CSS pixels');
   return { x, y };
-}
-
-async function inputPoint(target: InputTarget, selector?: string, coordinates?: InputPoint): Promise<InputPoint> {
-  if (coordinates) return coordinates;
-  if (selector) selector = await resolvePageSelector(selector, target.tab, target.clientId);
-  return await evaluateCdpExpression(`(async () => {
-    if (${selector == null}) return { x: innerWidth / 2, y: innerHeight / 2 };
-    ${visibilityHelpers}
-    const matches = query(${JSON.stringify(selector ?? '')}).filter(visible);
-    if (matches.length !== 1) throw new Error('Expected one visible element, found ' + matches.length);
-    const el = matches[0];
-    el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    if (!el.isConnected || !visible(el)) throw new Error('Element is no longer visible');
-    for (const r of el.getClientRects()) {
-      const left = Math.max(0, r.left), right = Math.min(innerWidth, r.right);
-      const top = Math.max(0, r.top), bottom = Math.min(innerHeight, r.bottom);
-      if (right <= left || bottom <= top) continue;
-      const x = (left + right) / 2, y = (top + bottom) / 2;
-      const hit = hitAt(x, y);
-      if (hit && (hit === el || el.contains(hit))) return { x, y };
-    }
-    throw new Error('Element is outside the viewport or covered by another element');
-  })()`, { ...target, keepAttached: true }) as InputPoint;
-}
-
-async function moveToInput(target: InputTarget, selector?: string, coordinates?: InputPoint): Promise<InputPoint> {
-  let point = await inputPoint(target, selector, coordinates);
-  for (let attempt = 0; attempt < 3; attempt++) {
-    await sendCdp(target.tab, 'Input.dispatchMouseEvent', { type: 'mouseMoved', ...point }, target.clientId);
-    if (selector == null) return point;
-    const next = await inputPoint(target, selector);
-    if (next.x === point.x && next.y === point.y) return point;
-    point = next;
-  }
-  throw new Error('Element did not stay under the pointer');
-}
-
-async function sendInputPair(target: InputTarget, method: string, down: Record<string, unknown>, up: Record<string, unknown>) {
-  try {
-    await sendCdp(target.tab, method, down, target.clientId);
-  } catch (error) {
-    await sendCdp(target.tab, method, up, target.clientId).catch(() => {});
-    throw error;
-  }
-  await sendCdp(target.tab, method, up, target.clientId);
 }
 
 async function printCdpPdf(tabId: number | undefined): Promise<string> {
@@ -541,17 +473,7 @@ program
     if (!['left', 'right', 'middle'].includes(opts.button)) throw new Error('Button must be left, right or middle');
     if (![1, 2].includes(opts.count)) throw new Error('Click count must be 1 or 2');
     const coordinates = readInputCoordinates(selector, opts);
-    await withInput(opts, async target => {
-      for (let clickCount = 1; clickCount <= opts.count; clickCount++) {
-        const point = await moveToInput(target, selector, coordinates);
-        await sendInputPair(target, 'Input.dispatchMouseEvent', {
-          type: 'mousePressed', ...point, button: opts.button,
-          buttons: ({ left: 1, right: 2, middle: 4 } as Record<string, number>)[opts.button], clickCount,
-        }, {
-          type: 'mouseReleased', ...point, button: opts.button, buttons: 0, clickCount,
-        });
-      }
-    });
+    await withInput(opts, target => clickPage(target, selector, coordinates, opts.button, opts.count));
   });
 
 program
@@ -573,7 +495,7 @@ program
   .action(async (x, y, opts) => {
     const point = readInputCoordinates(undefined, { x, y })!;
     await withInput(opts, async target => {
-      await sendCdp(target.tab, 'Input.dispatchMouseEvent', { type: 'mouseMoved', ...point }, target.clientId);
+      await sendCdp(target.tabId, 'Input.dispatchMouseEvent', { type: 'mouseMoved', ...point }, target.clientId);
     });
   });
 
@@ -597,12 +519,7 @@ program
     const dy = opts.deltaY != null ? inputNumber(opts.deltaY, 'deltaY') : direction == null && opts.deltaX == null ? 500 : vertical * amount;
     const dx = inputNumber(opts.deltaX ?? '0', 'deltaX') + horizontal * amount;
     const coordinates = readInputCoordinates(opts.selector, opts);
-    await withInput(opts, async target => {
-      const point = await inputPoint(target, opts.selector, coordinates);
-      await sendCdp(target.tab, 'Input.dispatchMouseEvent', {
-        type: 'mouseWheel', ...point, deltaX: dx, deltaY: dy,
-      }, target.clientId);
-    });
+    await withInput(opts, target => scrollPage(target, dx, dy, opts.selector, coordinates));
   });
 
 program
@@ -611,7 +528,7 @@ program
   .option('-t, --tab <id>', 'Target tab ID', Number)
   .option('-k, --keep-attached', 'Keep debugger attached (5-minute idle timeout)')
   .action(async (text, opts) => {
-    await withInput(opts, async target => { await sendCdp(target.tab, 'Input.insertText', { text }, target.clientId); });
+    await withInput(opts, async target => { await sendCdp(target.tabId, 'Input.insertText', { text }, target.clientId); });
   });
 
 program
@@ -634,7 +551,7 @@ program
     await withInput(opts, async target => {
       const params = { key, code: opts.code, modifiers: opts.modifiers, windowsVirtualKeyCode: opts.keyCode };
       if (opts.phase === 'up') {
-        await sendCdp(target.tab, 'Input.dispatchKeyEvent', { ...params, type: 'keyUp' }, target.clientId);
+        await sendCdp(target.tabId, 'Input.dispatchKeyEvent', { ...params, type: 'keyUp' }, target.clientId);
         return;
       }
       const down = {
@@ -642,7 +559,7 @@ program
         commands: opts.commands?.split(',').map((name: string) => name.trim()).filter(Boolean),
       };
       if (opts.phase === 'down') {
-        await sendCdp(target.tab, 'Input.dispatchKeyEvent', down, target.clientId);
+        await sendCdp(target.tabId, 'Input.dispatchKeyEvent', down, target.clientId);
         return;
       }
       await sendInputPair(target, 'Input.dispatchKeyEvent', down, { ...params, type: 'keyUp' });
@@ -1040,6 +957,12 @@ serverCmd
     console.log(`URL: ${config.url}`);
     console.log(`Health: ${isHealthy ? 'ok' : 'unreachable'}`);
   });
+
+serverCmd
+  .command('mcp-token')
+  .description('Print the local MCP bearer token, creating it on first use')
+  .option('--rotate', 'Replace the token and revoke the previous one')
+  .action(opts => out(mcpToken(opts.rotate)));
 
 serverCmd
   .command('gen-pair')

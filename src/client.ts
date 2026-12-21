@@ -4,6 +4,19 @@ import * as path from 'node:path';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 
+export function readPackageVersion(): string {
+  try {
+    const cliDir = path.dirname(fileURLToPath(import.meta.url));
+    const packagePath = path.resolve(cliDir, '../package.json');
+    const packageJson = JSON.parse(fs.readFileSync(packagePath, 'utf-8')) as { version?: string };
+
+    if (packageJson.version) return packageJson.version;
+    return '0.0.0';
+  } catch {
+    return '0.0.0';
+  }
+}
+
 export const STATE_DIR = path.join(os.homedir(), '.browser-bridge');
 const STATE_FILE = path.join(STATE_DIR, 'state.json');
 const TOKEN_FILE = path.join(STATE_DIR, 'token');

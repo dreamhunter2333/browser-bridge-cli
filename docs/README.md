@@ -11,6 +11,7 @@ Start with the README to install and pair. Choose a guide below for detailed usa
 | All commands, tab groups, input, DOM, capture, CDP / 命令与页面操作 | [Commands](commands.md) | [命令参考](commands_CN.md) |
 | Page automation and EGO Lite mapping / 自动化与能力对照 | [Automation](automation.md) | [自动化](automation_CN.md) |
 | Live viewers, input and streaming / 实时远控 | [Tab sharing](tab-sharing.md) | [实时远控](tab-sharing_CN.md) |
+| MCP over HTTP or SSE / MCP 接入与认证 | [MCP](deployment.md#mcp) | [MCP](deployment_CN.md#mcp) |
 | Pairing, multi-browser, remote setup, permissions, errors / 部署与排错 | [Deployment](deployment.md) | [部署与排错](deployment_CN.md) |
 | Architecture, tests, CI, npm and store releases / 开发与发布 | [Development](development.md) | [开发与发布](development_CN.md) |
 
